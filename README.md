@@ -145,8 +145,10 @@ theirs is correct.
 makes a trust decision calls it.
 
 **Failing closed.** An unreachable status list invalidates a credential (§5.3) —
-"I could not check" never becomes "it is fine". A log using a feature we do not
-verify (witnesses) is refused rather than accepted, and reported as
+"I could not check" never becomes "it is fine". A witnessed DID whose
+`did-witness.json` is missing, or whose newest entry its witnesses have not yet
+approved, is invalid rather than resolved to an older version. A log using a
+feature we do not verify is refused rather than accepted, and reported as
 *unverifiable* rather than *invalid*, because the remedy differs.
 
 ## Conformance

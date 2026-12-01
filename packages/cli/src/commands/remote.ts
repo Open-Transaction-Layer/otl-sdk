@@ -59,14 +59,37 @@ export async function cmdValidate(args: ParsedArgs, _store: Store, out: Output):
       versionCount: result.versionCount,
       deactivated: result.deactivated,
       issues: result.issues,
+      ...(result.witness !== undefined ? { witness: result.witness } : {}),
+      ...(result.rejectedWitnessProofs !== undefined
+        ? { rejectedWitnessProofs: result.rejectedWitnessProofs }
+        : {}),
     });
-  } else if (result.valid) {
-    out.success(`${did} is valid across ${result.versionCount} version(s)`);
-    if (result.deactivated) out.print('  NOTE: this DID has been deactivated');
   } else {
-    out.print(`${did} FAILED validation:`);
-    for (const issue of result.issues) {
-      out.print(`  - ${issue.entry !== undefined ? `[entry ${issue.entry}] ` : ''}${issue.message}`);
+    if (result.valid) {
+      out.success(`${did} is valid across ${result.versionCount} version(s)`);
+      if (result.deactivated) out.print('  NOTE: this DID has been deactivated');
+    } else {
+      out.print(`${did} FAILED validation:`);
+      for (const issue of result.issues) {
+        out.print(`  - ${issue.entry !== undefined ? `[entry ${issue.entry}] ` : ''}${issue.message}`);
+      }
+    }
+    // Who approved what (did:webvh witnesses), so an operator can see which
+    // witness is missing rather than only that a threshold failed.
+    if (result.witness !== undefined && result.witness.length > 0) {
+      out.print('  Witnesses:');
+      for (const check of result.witness) {
+        out.print(
+          `    entry ${check.entry}: ${check.approvedBy.length} of ${check.threshold} required ` +
+            `(${check.satisfied ? 'met' : 'NOT met'})`,
+        );
+        for (const witness of check.witnesses) {
+          out.print(`      ${check.approvedBy.includes(witness) ? 'approved' : 'missing '} ${witness}`);
+        }
+      }
+    }
+    for (const rejected of result.rejectedWitnessProofs ?? []) {
+      out.print(`  ignored witness proof: ${rejected}`);
     }
   }
 

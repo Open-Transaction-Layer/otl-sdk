@@ -108,6 +108,15 @@ export const didLogUrl = (did: string | ParsedDid): string => {
   return `${parsed.origin}${basePath(parsed)}/did.jsonl`;
 };
 
+/**
+ * `GET https://{domain}/.well-known/did-witness.json` — witness proofs, beside
+ * the log with "only the last element changed" (did:webvh §The Witness Proofs File).
+ */
+export const didWitnessUrl = (did: string | ParsedDid): string => {
+  const parsed = typeof did === 'string' ? parseDid(did) : did;
+  return `${parsed.origin}${basePath(parsed)}/did-witness.json`;
+};
+
 /** `GET https://{domain}/.well-known/did.json` — the resolved document (spec 3). */
 export const didDocumentUrl = (did: string | ParsedDid): string => {
   const parsed = typeof did === 'string' ? parseDid(did) : did;

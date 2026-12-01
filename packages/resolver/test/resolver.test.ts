@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   Bitstring,
@@ -24,6 +26,7 @@ import {
   isPrivateAddress,
   didDocumentUrl,
   didLogUrl,
+  didWitnessUrl,
   FetchError,
   fetchJson,
   fetchText,
@@ -71,12 +74,14 @@ describe('DID to URL (spec 2.3)', () => {
     assert.equal(didDocumentUrl(DID), 'https://vasp.example.com/.well-known/did.json');
     assert.equal(whoisUrl(DID), 'https://vasp.example.com/.well-known/whois.vp');
     assert.equal(statusListUrl(DID), 'https://vasp.example.com/.well-known/status-lists/1');
+    assert.equal(didWitnessUrl(DID), 'https://vasp.example.com/.well-known/did-witness.json');
   });
 
   it('drops .well-known when the DID carries path segments', () => {
     const withPath = `did:webvh:${SCID}:example.com:dids:issuer`;
     assert.equal(didLogUrl(withPath), 'https://example.com/dids/issuer/did.jsonl');
     assert.equal(whoisUrl(withPath), 'https://example.com/dids/issuer/whois.vp');
+    assert.equal(didWitnessUrl(withPath), 'https://example.com/dids/issuer/did-witness.json');
   });
 
   it('percent-decodes a port', () => {
@@ -992,5 +997,63 @@ describe('whois and the full chain (spec 4.4, 5.3)', () => {
         }),
       /declares holder/,
     );
+  });
+});
+
+describe('witnessed DIDs (did:webvh §Witnesses)', () => {
+  // A 2-of-2 witnessed log signed by the reference implementation (the
+  // did:webvh test suite's witness-update vector), served from its own URLs.
+  const vectors = join(import.meta.dirname, '..', '..', 'core', 'test', 'vectors', 'didwebvh-test-suite');
+  const vector = join(vectors, 'witness-update', 'ts');
+  const log = readFileSync(join(vector, 'did.jsonl'), 'utf8');
+  const witnessFile = readFileSync(join(vector, 'did-witness.json'), 'utf8');
+  const did = (JSON.parse(log.split('\n')[0]!) as { state: { id: string } }).state.id;
+  // The vector predates pre-rotation; that is OTL policy, not what is tested here.
+  const options = (routes: Record<string, string>, extra: object = {}) => ({
+    fetch: serveMap(routes),
+    requirePreRotation: false,
+    ...extra,
+  });
+
+  it('fetches did-witness.json beside the log and validates the thresholds', async () => {
+    const routes = { [didLogUrl(did)]: log, [didWitnessUrl(did)]: witnessFile };
+    const result = await validateDid(did, options(routes));
+    assert.equal(result.valid, true, result.issues.map((i) => i.message).join('; '));
+    assert.ok(result.witness?.every((check) => check.satisfied));
+  });
+
+  it('refuses a witnessed DID whose witness file is missing, and does not remember it', async () => {
+    const memory = new InMemoryDidHeadMemory();
+    const result = await validateDid(did, options({ [didLogUrl(did)]: log }, { didHeadMemory: memory }));
+    assert.equal(result.valid, false);
+    assert.match(result.issues.map((i) => i.message).join('; '), /threshold not met/);
+    assert.equal(await memory.lastAccepted(parseDid(did).scid), undefined);
+  });
+
+  it('fails the resolution when the witness file cannot be fetched or parsed', async () => {
+    await assert.rejects(
+      validateDid(did, {
+        ...options({ [didLogUrl(did)]: log }),
+        fetch: serveMap({ [didLogUrl(did)]: log }, { [didWitnessUrl(did)]: { status: 500 } }),
+      }),
+      FetchError,
+    );
+    await assert.rejects(
+      validateDid(did, options({ [didLogUrl(did)]: log, [didWitnessUrl(did)]: 'not json' })),
+      /witness proofs/,
+    );
+  });
+
+  it('makes no witness request for a DID that declares no witnesses', async () => {
+    const { created, routes } = await publishParticipant();
+    const requested: string[] = [];
+    const fetchImpl = serveMap(routes);
+    await validateDid(created.did, {
+      fetch: (async (input: URL | string, init?: RequestInit) => {
+        requested.push(String(input));
+        return fetchImpl(input, init);
+      }) as typeof globalThis.fetch,
+    });
+    assert.ok(!requested.some((url) => url.endsWith('did-witness.json')), requested.join(', '));
   });
 });

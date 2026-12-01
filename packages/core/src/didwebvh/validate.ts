@@ -33,6 +33,15 @@ import { isProofObject, proofsOf, verifyProof, type DataIntegrityProof } from '.
 import { deriveKeyHash, parseVersionId, toPlaceholders } from './hashing.ts';
 import { DIDWEBVH_1_0_PROFILE, profileForMethod, type MethodProfile } from './profile.ts';
 import { SCID_PLACEHOLDER, type DidDocument, type DidLogEntry } from './types.ts';
+import {
+  checkWitnesses,
+  governingWitness,
+  parseWitnessParameter,
+  parseWitnessProofs,
+  witnessAfter,
+  type WitnessCheck,
+  type WitnessConfig,
+} from './witness.ts';
 
 export interface ValidationIssue {
   /** 1-based log entry the issue was found in; absent for whole-log issues. */
@@ -97,6 +106,19 @@ export interface ValidationResult {
   readonly head?: KnownDidHead;
   /** Present when `valid`: how the log relates to `known`. */
   readonly continuity?: 'new' | 'unchanged' | 'extended';
+  /**
+   * One check per entry that needed witnessing, when any did and witness
+   * proofs were supplied. Lets an operator see which witnesses approved what.
+   */
+  readonly witness?: readonly WitnessCheck[];
+  /**
+   * Witness proofs that were present but did not count: malformed, by an
+   * unexpected key, or failing verification. Informational only. A log is
+   * refused for missing approvals, not for extra bad proofs, because the spec
+   * lets a resolver ignore proofs that fail and still resolve when enough
+   * valid ones remain.
+   */
+  readonly rejectedWitnessProofs?: readonly string[];
 }
 
 export interface ValidateOptions {
@@ -131,6 +153,13 @@ export interface ValidateOptions {
    * Defaults to the system clock; supply it to make validation reproducible.
    */
   readonly now?: Date;
+  /**
+   * The parsed `did-witness.json` published beside the log, as untrusted
+   * input. Required whenever an entry declares a witness requirement: without
+   * it no entry can meet its threshold, so the log is invalid. Pass `[]` when
+   * the file does not exist (HTTP 404).
+   */
+  readonly witnessProofs?: unknown;
 }
 
 /**
@@ -249,6 +278,10 @@ export async function validateDidLog(
   let terminated = false;
   let deactivated = false;
   const portable = genesis.parameters.portable === true;
+  // Witnessing: the configuration active after the previous entry, and the
+  // one governing each entry (undefined when it needs no witnessing).
+  let witnessBefore: WitnessConfig | undefined;
+  const governing: (WitnessConfig | undefined)[] = [];
 
   for (const [index, entry] of entries.entries()) {
     const number = index + 1;
@@ -266,7 +299,20 @@ export async function validateDidLog(
 
     if (!isWellShapedEntry(entry)) {
       add('Entry is not an object carrying a parameters object', number);
+      governing.push(undefined);
       continue;
+    }
+
+    // Witnesses. Evaluated before anything that can skip the rest of the
+    // entry, so that every entry gets its governing configuration.
+    const witnessParameter = parseWitnessParameter(entry.parameters as Readonly<Record<string, unknown>>);
+    if ('error' in witnessParameter) {
+      // Refused, never read as "no witnesses" (see parseWitnessParameter).
+      add(witnessParameter.error, number);
+      governing.push(witnessBefore);
+    } else {
+      governing.push(governingWitness(witnessBefore, witnessParameter.change));
+      witnessBefore = witnessAfter(witnessBefore, witnessParameter.change);
     }
 
     // Version numbering and hash chain.
@@ -432,22 +478,6 @@ export async function validateDidLog(
       );
     }
 
-    // We do not implement witness verification. Silently ignoring a witness
-    // requirement would accept a log whose threshold was never met, so this
-    // fails closed instead. OTL does not use witnesses.
-    // A null witness, like an absent or empty one, declares no requirement.
-    const witness: unknown = entry.parameters.witness;
-    if (witness !== undefined && witness !== null && !isRecord(witness)) {
-      add('parameters.witness must be an object', number);
-    } else if (isRecord(witness) && Object.keys(witness).length > 0) {
-      addUnsupported(
-        'This entry declares a witness requirement, which this implementation does not verify. ' +
-          'Refusing rather than accepting a log whose witness threshold may not be met. ' +
-          'The log may be entirely valid; we cannot tell.',
-        number,
-      );
-    }
-
     if (entry.parameters.deactivated === true) deactivated = true;
     if (!terminal) inheritedUpdateKeys = updateKeys;
     if (terminal) terminated = true;
@@ -461,6 +491,36 @@ export async function validateDidLog(
   // malformed final entry has already been reported above.
   const last = entries.at(-1);
   const latest = last !== undefined && isWellShapedEntry(last) && isRecord(last.state) ? last : genesis;
+
+  // ---- Witness thresholds -----------------------------------------------
+  let witnessChecks: readonly WitnessCheck[] | undefined;
+  let rejectedWitnessProofs: readonly string[] | undefined;
+  if (governing.some((config) => config !== undefined)) {
+    if (options.witnessProofs === undefined) {
+      add(
+        'The log declares witnesses, but no witness proofs (did-witness.json) were supplied, ' +
+          'so no entry can be shown to meet its witness threshold',
+      );
+    } else {
+      const parsedProofs = parseWitnessProofs(options.witnessProofs);
+      if ('error' in parsedProofs) {
+        add(parsedProofs.error);
+      } else {
+        const outcome = await checkWitnesses(entries, governing, parsedProofs.sets);
+        witnessChecks = outcome.checks;
+        rejectedWitnessProofs = outcome.rejected;
+        for (const check of outcome.checks) {
+          if (!check.satisfied) {
+            add(
+              `Witness threshold not met: ${check.approvedBy.length} of the required ${check.threshold} ` +
+                `governing witnesses approved this entry or a later one`,
+              check.entry,
+            );
+          }
+        }
+      }
+    }
+  }
 
   // ---- Continuity with what we have already validated -------------------
   if (options.known !== undefined) {
@@ -477,6 +537,10 @@ export async function validateDidLog(
     versionCount: entries.length,
     deactivated,
     document: latest.state,
+    ...(witnessChecks !== undefined ? { witness: witnessChecks } : {}),
+    ...(rejectedWitnessProofs !== undefined && rejectedWitnessProofs.length > 0
+      ? { rejectedWitnessProofs }
+      : {}),
     ...(valid
       ? {
           head: {
