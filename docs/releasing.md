@@ -48,3 +48,8 @@ running in the `release` environment, and npm accepts the short-lived identity
 that GitHub issues to that job. The job that opens the release pull request has
 no access to that identity, and the job that stages the packages has no
 permission to write to the repository.
+
+The trust on each package allows staging and leaves out direct publishing. It is set
+once per package with `npm trust github <package> --file release.yml
+--repo Open-Transaction-Layer/otl-sdk --env release --allow-stage-publish`, and
+`npm trust list <package>` shows what a package currently trusts.

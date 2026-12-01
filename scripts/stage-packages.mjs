@@ -51,7 +51,8 @@ function stagePackages() {
       continue;
     }
     console.log(`staging ${name}@${version}`);
-    const stageArguments = ['stage', 'publish', '--access', 'public', '--provenance'];
+    // The build has already run, so package lifecycle scripts have no reason to run in this job.
+    const stageArguments = ['stage', 'publish', '--access', 'public', '--provenance', '--ignore-scripts'];
     if (dryRun) stageArguments.push('--dry-run');
     execFileSync('npm', stageArguments, { cwd: path, stdio: 'inherit' });
     staged.push(`${name}@${version}`);
