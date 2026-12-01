@@ -139,8 +139,8 @@ describe('witness proofs (did:webvh §Verifying Witness Proofs)', () => {
     const { config, entries } = await setup();
     const sets = [await proofSet('1-QmFirst', 'a', 'b')];
     const { checks } = await checkWitnesses(entries.slice(0, 1), [config], sets);
-    assert.equal(checks[0]?.satisfied, true);
-    assert.equal(checks[0]?.approvedBy.length, 2);
+    assert.equal(checks[0]!.satisfied, true);
+    assert.equal(checks[0]!.approvedBy.length, 2);
   });
 
   it('lets a proof for a later entry approve the earlier ones', async () => {
@@ -167,9 +167,7 @@ describe('witness proofs (did:webvh §Verifying Witness Proofs)', () => {
     // Genuine signatures, but for another DID's entry: the payload carries no
     // DID, so only matching against this log keeps them from counting.
     const { config, entries } = await setup();
-    const sets = [
-      await proofSet('2-QmOtherDid', 'a', 'b'),
-    ];
+    const sets = [await proofSet('2-QmOtherDid', 'a', 'b')];
     const { checks } = await checkWitnesses(entries, [config, config], sets);
     assert.deepEqual(
       checks.map((c) => c.approvedBy.length),
@@ -180,9 +178,11 @@ describe('witness proofs (did:webvh §Verifying Witness Proofs)', () => {
   it('refuses a proof whose signature covers a different versionId', async () => {
     const { config, entries } = await setup();
     const forged = { ...(await witnessProof('a', '2-QmOtherDid')) };
-    const { checks, rejected } = await checkWitnesses(entries.slice(0, 1), [config], [
-      { versionId: '1-QmFirst', proof: [forged] },
-    ]);
+    const { checks, rejected } = await checkWitnesses(
+      entries.slice(0, 1),
+      [config],
+      [{ versionId: '1-QmFirst', proof: [forged] }],
+    );
     assert.equal(checks[0]?.approvedBy.length, 0);
     assert.match(rejected.join('; '), /did:key/);
   });
@@ -190,28 +190,36 @@ describe('witness proofs (did:webvh §Verifying Witness Proofs)', () => {
   it('counts a witness once however many proofs it published', async () => {
     const { config, entries } = await setup();
     const proof = await witnessProof('a', '1-QmFirst');
-    const { checks } = await checkWitnesses(entries.slice(0, 1), [config], [
-      { versionId: '1-QmFirst', proof: [proof, proof] },
-      { versionId: '1-QmFirst', proof: [proof] },
-    ]);
-    assert.equal(checks[0]?.approvedBy.length, 1);
-    assert.equal(checks[0]?.satisfied, false);
+    const { checks } = await checkWitnesses(
+      entries.slice(0, 1),
+      [config],
+      [
+        { versionId: '1-QmFirst', proof: [proof, proof] },
+        { versionId: '1-QmFirst', proof: [proof] },
+      ],
+    );
+    assert.equal(checks[0]!.approvedBy.length, 1);
+    assert.equal(checks[0]!.satisfied, false);
   });
 
   it('does not count a valid proof from a witness that does not govern the entry', async () => {
     const { config, entries } = await setup();
-    const { checks } = await checkWitnesses(entries.slice(0, 1), [config], [
-      await proofSet('1-QmFirst', 'a', 'outsider'),
-    ]);
+    const { checks } = await checkWitnesses(
+      entries.slice(0, 1),
+      [config],
+      [await proofSet('1-QmFirst', 'a', 'outsider')],
+    );
     assert.equal(checks[0]?.approvedBy.length, 1);
   });
 
   it('refuses a did:key URL whose fragment differs from its key', async () => {
     const { a, b, config, entries } = await setup();
     const proof = { ...(await witnessProof('a', '1-QmFirst')), verificationMethod: `did:key:${a}#${b}` };
-    const { checks, rejected } = await checkWitnesses(entries.slice(0, 1), [config], [
-      { versionId: '1-QmFirst', proof: [proof] },
-    ]);
+    const { checks, rejected } = await checkWitnesses(
+      entries.slice(0, 1),
+      [config],
+      [{ versionId: '1-QmFirst', proof: [proof] }],
+    );
     assert.equal(checks[0]?.approvedBy.length, 0);
     assert.match(rejected.join('; '), /fragment equals its key/);
   });
@@ -228,9 +236,11 @@ describe('witness proofs (did:webvh §Verifying Witness Proofs)', () => {
       ...(await witnessProof('b', '1-QmFirst')),
       cryptosuite: 'ecdsa-jcs-2019',
     } as unknown as DataIntegrityProof;
-    const { checks } = await checkWitnesses(entries.slice(0, 1), [config], [
-      { versionId: '1-QmFirst', proof: [purpose, suite] },
-    ]);
+    const { checks } = await checkWitnesses(
+      entries.slice(0, 1),
+      [config],
+      [{ versionId: '1-QmFirst', proof: [purpose, suite] }],
+    );
     assert.equal(checks[0]?.approvedBy.length, 0);
   });
 });
