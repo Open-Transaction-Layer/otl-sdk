@@ -88,10 +88,12 @@ security updates.
 
 Every release is published to npm by this repository's release workflow, which
 starts only when a maintainer publishes a GitHub release for a commit on `main`
-and publishes only after a reviewer approves it, and npm records a provenance
-attestation that names the repository, the workflow and the commit the package
-was built from. The packages are published without any long-lived
-npm credential, because npm accepts only the workflow's short-lived identity.
+and stages the packages only after a reviewer approves it, and a maintainer then
+approves the staged versions on npm with two-factor authentication before they can
+be installed. npm records a provenance attestation that names the repository, the
+workflow and the commit the package was built from. The packages are published
+without any long-lived npm credential, because npm accepts only the workflow's
+short-lived identity and only to stage.
 
 To check the packages in your own project, run this from the project root after
 installing:
