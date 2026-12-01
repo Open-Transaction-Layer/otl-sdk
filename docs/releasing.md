@@ -17,7 +17,8 @@ release is always a decision that a maintainer makes.
    reader of the public repository would, and merges it.
 4. A maintainer then drafts a GitHub release whose tag is `v` followed by the
    new version, such as `v0.2.0`, created on the merge commit on `main`, adds the
-   release notes and publishes it.
+   release notes and the software bill of materials described below, and
+   publishes it.
 5. Publishing the release starts the release workflow. It checks the release,
    runs the full check and then waits for a reviewer to approve the `release`
    deployment before it contacts npm.
@@ -29,6 +30,31 @@ release is always a decision that a maintainer makes.
    authentication. Only then do the versions become public. A staged version that
    looks wrong is rejected instead, and if a run fails after staging some packages,
    reject those staged versions on npm before running the workflow again.
+
+## Software bill of materials
+
+Each release carries two software bills of materials in the CycloneDX format.
+`production.cdx.json` lists what a user of the packages receives, and
+`build.cdx.json` adds the development tooling that built them. Both are written
+from `package-lock.json` by the `npm sbom` command that npm provides, so they
+need no extra dependency.
+
+Files cannot be added to a release once it is published, so the maintainer
+generates the two files before publishing the draft release and attaches them to
+it. Run this from the repository root with the merge commit checked out.
+
+```bash
+mkdir sbom
+npm sbom --package-lock-only --sbom-format cyclonedx --omit=dev > sbom/production.cdx.json
+npm sbom --package-lock-only --sbom-format cyclonedx > sbom/build.cdx.json
+```
+
+The release workflow generates the same two files from the tagged commit and
+keeps them as the workflow artifact named `sbom` for 90 days, which is the
+retention that the workflow sets. Comparing the component lists of that artifact
+with the attached files confirms that they describe the same lockfile. The
+`serialNumber` and `timestamp` fields differ on every run, so a byte comparison
+is not expected to match.
 
 ## What the release workflow checks
 

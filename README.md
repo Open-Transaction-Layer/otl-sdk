@@ -186,6 +186,18 @@ The ones that affect use:
   into the proof configuration and therefore covered by the signature, so this
   cannot be retrofitted to credentials already issued.
 
+## Software bill of materials
+
+The packages depend only on each other and have no third-party runtime
+dependencies. To produce a CycloneDX software bill of materials for them as
+installed in your own project, run this from the project root after installing,
+and note that npm refuses to describe a project whose `package.json` has no
+`version`.
+
+```bash
+npm sbom --sbom-format cyclonedx --omit=dev
+```
+
 ## Contributing and licence
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), the
