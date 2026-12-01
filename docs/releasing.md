@@ -10,7 +10,7 @@ release is always a decision that a maintainer makes.
    created with `npx changeset` and describes the change for the changelog.
 2. When changesets reach `main`, the version workflow opens or updates a pull
    request titled "chore(release): version packages" that bumps the versions and
-   writes the changelogs. A pull request opened by a workflow does not start other
+   writes the changelogs, in a commit that GitHub signs. A pull request opened by a workflow does not start other
    workflows, so push an empty commit to its branch, or close and reopen it, to
    run the required checks.
 3. A maintainer reviews that pull request, reads the changelog text as a
