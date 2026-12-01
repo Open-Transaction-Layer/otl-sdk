@@ -65,14 +65,16 @@ jobs:
         run: |
           set -euo pipefail
           npm run version
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git checkout -B "$RELEASE_BRANCH"
           git add --all
-          git commit --message "$RELEASE_TITLE"
+          # The release branch is reset to the commit on main that this run
+          # started from, which is already verified, and the version changes are
+          # then committed to it through the API, which GitHub signs. A commit
+          # made with git here would be unsigned and the repository requires
+          # verified signatures.
           auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
           git -c "http.extraheader=Authorization: Basic $auth" \
-            push --force origin "refs/heads/$RELEASE_BRANCH:refs/heads/$RELEASE_BRANCH"
+            push --force origin "HEAD:refs/heads/$RELEASE_BRANCH"
+          node scripts/commit-via-api.mjs "$RELEASE_BRANCH" "$RELEASE_TITLE"
           body='This pull request was opened by the version workflow. Merging it updates the package versions and changelogs. The packages are published when a maintainer publishes a GitHub release for the merge commit.'
           existing="$(gh pr list --head "$RELEASE_BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
           if [ -n "$existing" ]; then
