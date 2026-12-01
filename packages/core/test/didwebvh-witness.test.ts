@@ -218,8 +218,16 @@ describe('witness proofs (did:webvh §Verifying Witness Proofs)', () => {
 
   it('refuses a witness proof with the wrong purpose or cryptosuite', async () => {
     const { config, entries } = await setup();
-    const purpose = { ...(await witnessProof('a', '1-QmFirst')), proofPurpose: 'authentication' };
-    const suite = { ...(await witnessProof('b', '1-QmFirst')), cryptosuite: 'ecdsa-jcs-2019' };
+    // Hostile proofs: the file comes from the network, so its members need not
+    // fit the declared type.
+    const purpose = {
+      ...(await witnessProof('a', '1-QmFirst')),
+      proofPurpose: 'authentication',
+    } as unknown as DataIntegrityProof;
+    const suite = {
+      ...(await witnessProof('b', '1-QmFirst')),
+      cryptosuite: 'ecdsa-jcs-2019',
+    } as unknown as DataIntegrityProof;
     const { checks } = await checkWitnesses(entries.slice(0, 1), [config], [
       { versionId: '1-QmFirst', proof: [purpose, suite] },
     ]);
@@ -241,8 +249,7 @@ describe('did-witness.json parsing', () => {
       { versionId: 7 },
       { versionId: '1-Qm', proof: [] },
     ]);
-    assert.ok('sets' in parsed);
-    assert.equal(parsed.sets.length, 1);
+    assert.equal('sets' in parsed ? parsed.sets.length : parsed.error, 1);
   });
 
   it('refuses an oversized file', () => {
