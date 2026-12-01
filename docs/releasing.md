@@ -20,10 +20,15 @@ release is always a decision that a maintainer makes.
    release notes and publishes it.
 5. Publishing the release starts the release workflow. It checks the release,
    runs the full check and then waits for a reviewer to approve the `release`
-   deployment before anything is sent to npm.
-6. After approval the workflow publishes every package version that is not yet on
-   npm, with a provenance attestation, and nothing is pushed back to the
-   repository.
+   deployment before it contacts npm.
+6. After approval the workflow stages every package version that is not yet on
+   npm, with a provenance attestation. Staging uploads the versions without making
+   them public, and nothing is pushed back to the repository.
+7. A maintainer approves the staged versions on npm, either on the staged
+   packages page of npm or with `npm stage approve`, and npm asks for two-factor
+   authentication. Only then do the versions become public. A staged version that
+   looks wrong is rejected instead, and if a run fails after staging some packages,
+   reject those staged versions on npm before running the workflow again.
 
 ## What the release workflow checks
 
@@ -41,5 +46,5 @@ There is no npm token anywhere in this repository or its settings. Each
 package on npm is configured to trust only this repository's release workflow
 running in the `release` environment, and npm accepts the short-lived identity
 that GitHub issues to that job. The job that opens the release pull request has
-no access to that identity, and the job that publishes has no permission to write
-to the repository.
+no access to that identity, and the job that stages the packages has no
+permission to write to the repository.

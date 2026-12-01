@@ -62,8 +62,9 @@ jobs:
     runs-on: ubuntu-latest
     # npm trusts this job through OIDC, scoped to this repository, this
     # workflow file and this environment, so no npm token exists anywhere. The
-    # environment requires a reviewer's approval before the job starts, so
-    # publishing a release alone never publishes the packages.
+    # environment requires a reviewer's approval before the job starts. The job
+    # only stages the packages, which uploads them without making them public,
+    # and a maintainer then approves them on npm with two-factor authentication.
     environment: release
     permissions:
       contents: read
@@ -80,29 +81,25 @@ jobs:
       # Install scripts of dependencies never run in the job that can publish.
       - run: npm ci --ignore-scripts
 
-      # Publishing authenticates with the OIDC token that npm's trusted
-      # publisher configuration accepts, which needs npm 11.5.1 or later, so
-      # the step below fails early on an older npm instead of falling back to
-      # anything else.
-      - name: Require an npm that supports trusted publishing
+      # Staging authenticates with the OIDC token that npm's trusted publisher
+      # configuration accepts, and the npm command for it needs npm 11.15.0 or
+      # later, so the step below fails early on an older npm instead of falling
+      # back to anything else.
+      - name: Require an npm that can stage packages
         run: |
           set -euo pipefail
           version="$(npm --version)"
-          if [ "$(printf '%s\n11.5.1\n' "$version" | sort -V | head -n1)" != '11.5.1' ]; then
-            echo "npm $version is older than 11.5.1 and cannot publish with trusted publishing" >&2
+          if [ "$(printf '%s\n11.15.0\n' "$version" | sort -V | head -n1)" != '11.15.0' ]; then
+            echo "npm $version is older than 11.15.0 and cannot stage packages" >&2
             exit 1
           fi
 
-      # Every package version not yet on npm is published. Provenance comes from
-      # the id-token permission above plus publishConfig.provenance in each
-      # manifest, so a consumer can verify a tarball was built from this
-      # repository rather than from someone's laptop. The release already
-      # carries the tag, so nothing is pushed back.
-      - name: Publish to npm
-        env:
-          NPM_CONFIG_PROVENANCE: 'true'
-        run: |
-          set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          npm run release
+      - run: npm run build
+
+      # Every package version not yet on npm is staged with a provenance
+      # attestation, so a consumer can verify that a tarball was built from this
+      # repository rather than from someone's laptop. Nothing becomes public
+      # until a maintainer approves the staged versions on npm. The release
+      # already carries the tag, so nothing is pushed back.
+      - name: Stage the packages on npm
+        run: node scripts/stage-packages.mjs

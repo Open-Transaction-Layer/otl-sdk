@@ -18,7 +18,6 @@
     "format:check": "prettier --check \"**/*.{ts,mjs,js}\"",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
-    "release": "npm run build && changeset publish",
     "sync-legal": "node scripts/sync-legal-files.mjs",
     "test": "node --experimental-strip-types --conditions=otl-source --test packages/*/test/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
