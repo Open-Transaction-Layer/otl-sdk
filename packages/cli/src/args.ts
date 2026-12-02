@@ -76,8 +76,16 @@ export function requireOption(args: ParsedArgs, name: string, hint?: string): st
   return value;
 }
 
+/**
+ * Read an option that takes a value.
+ *
+ * A bare `--name` with no value is an error rather than "not given", because
+ * for some options absence means something different, such as `trust remove`
+ * without `--type`, which removes the whole issuer.
+ */
 export const optionalOption = (args: ParsedArgs, name: string): string | undefined => {
   const value = args.options[name];
+  if (value === true) throw new CliError(`Invalid --${name}: the option needs a value`);
   return typeof value === 'string' ? value : undefined;
 };
 
