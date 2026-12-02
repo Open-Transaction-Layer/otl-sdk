@@ -91,6 +91,8 @@ export interface VerifyCredentialOptions {
    * Who we expect this credential to be about — the authenticated counterparty
    * or the `holder` of the presentation carrying it (spec 5.3, binding check 1).
    * Credentials are public, so without this a party can present someone else's.
+   * It is also required for the allow list to apply, because that skips the
+   * issuer trust check and must only be steerable by the party it allows.
    */
   readonly expectedSubject?: string;
   /**
@@ -142,13 +144,19 @@ export async function verifyCredential(
   //
   // Spec 6.1 also lets a verifier allow specific counterparty DIDs "whoever
   // vouches for them", so a credential about an allowed subject is accepted
-  // without its issuer being trusted. The allow list is part of the perimeter,
-  // so this decision is still made locally before any network request. It
-  // replaces only the issuer check: the proof, revocation, validity and
-  // binding checks below all still run. A subject on the deny list is never
-  // allowed, even if a hand-edited perimeter file lists it in both.
+  // without its issuer being trusted. That skips the one check that stops a
+  // stranger steering our requests, because the issuer DID is chosen by
+  // whoever hands us the credential and anyone can write a credential about a
+  // public DID. So the allowance only applies when the caller states who
+  // presented the credential (`expectedSubject`, which `verifyWhois` sets to
+  // the holder it fetched) and that party is the allowed subject. The only
+  // party who can then steer us is one we chose to allow. It replaces only the
+  // issuer check: the proof, revocation, validity and binding checks below
+  // all still run. A subject on the deny list is never allowed, even if a
+  // hand-edited perimeter file lists it in both.
   const subjectAllowed =
     typeof subject === 'string' &&
+    options.expectedSubject === subject &&
     trustPerimeter.isExplicitlyAllowed(subject) &&
     !trustPerimeter.isDenied(subject);
   if (!subjectAllowed && !trustPerimeter.trusts(issuer, type.typeName)) {
@@ -159,7 +167,7 @@ export async function verifyCredential(
         ...issues,
         `Issuer "${issuer}" is not in the local trust perimeter for ${type.typeName} (spec 6.1). ` +
           `Trust is a local decision; add the issuer explicitly to accept its credentials, ` +
-          `or allow the subject.`,
+          `or allow the counterparty presenting them.`,
       ],
     };
   }

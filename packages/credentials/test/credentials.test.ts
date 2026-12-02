@@ -526,6 +526,7 @@ describe('validation chain (spec 5.3)', () => {
       credential,
       registry: defaultRegistry(),
       trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      expectedSubject: VASP_DID,
       resolveAssertionKey: setup.resolveAssertionKey,
       fetchStatusList: setup.fetchStatusList,
     });
@@ -539,6 +540,7 @@ describe('validation chain (spec 5.3)', () => {
       credential: forged,
       registry: defaultRegistry(),
       trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      expectedSubject: VASP_DID,
       resolveAssertionKey: setup.resolveAssertionKey,
       fetchStatusList: setup.fetchStatusList,
     });
@@ -552,6 +554,7 @@ describe('validation chain (spec 5.3)', () => {
       credential,
       registry: defaultRegistry(),
       trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      expectedSubject: VASP_DID,
       resolveAssertionKey: setup.resolveAssertionKey,
       fetchStatusList: setup.fetchStatusList,
     });
@@ -569,6 +572,45 @@ describe('validation chain (spec 5.3)', () => {
         allowedCounterparties: [VASP_DID],
         deniedCounterparties: [VASP_DID],
       }),
+      expectedSubject: VASP_DID,
+      resolveAssertionKey: setup.resolveAssertionKey,
+      fetchStatusList: setup.fetchStatusList,
+    });
+    assert.equal(result.valid, false);
+    assert.match(result.issues.join('; '), /not in the local trust perimeter/);
+  });
+
+  it('ignores the allow list unless the caller says the subject presented the credential', async () => {
+    // Without expectedSubject anyone could hand us a credential about an
+    // allowed DID and name an issuer host of their choosing, so nothing may
+    // reach the network before the issuer is trusted (spec 5.3, T-VC-02).
+    const { credential } = await setupChain();
+    let calls = 0;
+    const refuse = () => {
+      calls += 1;
+      throw new Error('network reached before the trust decision');
+    };
+
+    const result = await verifyCredential({
+      credential,
+      registry: defaultRegistry(),
+      trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      resolveAssertionKey: refuse,
+      fetchStatusList: refuse,
+    });
+
+    assert.equal(result.valid, false);
+    assert.equal(calls, 0, 'an allowed subject alone must cost zero outbound requests');
+    assert.match(result.issues.join('; '), /not in the local trust perimeter/);
+  });
+
+  it('ignores the allow list when someone other than the subject presented the credential', async () => {
+    const { credential, setup } = await setupChain();
+    const result = await verifyCredential({
+      credential,
+      registry: defaultRegistry(),
+      trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      expectedSubject: OTHER_LOU_DID,
       resolveAssertionKey: setup.resolveAssertionKey,
       fetchStatusList: setup.fetchStatusList,
     });
@@ -582,6 +624,7 @@ describe('validation chain (spec 5.3)', () => {
       credential,
       registry: defaultRegistry(),
       trustPerimeter: new TrustPerimeter().allowCounterparty(OTHER_LOU_DID),
+      expectedSubject: VASP_DID,
       resolveAssertionKey: setup.resolveAssertionKey,
       fetchStatusList: setup.fetchStatusList,
     });

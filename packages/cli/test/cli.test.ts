@@ -358,9 +358,10 @@ describe('CLI - trust perimeter', () => {
     const home = freshHome();
     await otl(home, 'trust', 'allow', '--did', 'did:webvh:QmScid:vasp.example.org');
     const listed = await otl(home, 'trust', 'list');
-    assert.ok(listed.stdout.includes('did:webvh:QmScid:vasp.example.org'));
-    assert.match(listed.stdout, /allowed whoever vouches for it/);
-    assert.doesNotMatch(listed.stdout, /empty/);
+    assert.deepEqual(listed.stdout.trimEnd().split('\n'), [
+      'did:webvh:QmScid:vasp.example.org',
+      '  allowed whoever vouches for it',
+    ]);
 
     const json = JSON.parse((await otl(home, 'trust', 'list', '--json')).stdout) as {
       allowedCounterparties: string[];

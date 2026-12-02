@@ -304,9 +304,10 @@ otl trust allow --did <did>
 ```
 
 Allows a counterparty DID whoever vouches for it, as §6.1 provides. A credential whose
-subject is this DID is accepted from any issuer, provided its proof, validity and
-revocation status still check out, so use it only for a participant you have chosen to deal
-with directly. Allowing a DID takes it off the deny list. With `--json` it prints the
+subject is this DID is accepted from any issuer when this DID is the party presenting
+it, as `credential fetch` establishes by reading the DID's own presentation, and its
+proof, validity and revocation status must still check out. Use it only for a participant
+you have chosen to deal with directly. Allowing a DID takes it off the deny list. With `--json` it prints the
 perimeter.
 
 ### `trust unallow`
