@@ -106,7 +106,10 @@ describe('built-in transport response handling', () => {
       (error: unknown) => {
         assert.ok(error instanceof FetchError);
         assert.equal(error.status, 302);
-        assert.match(error.message, /redirect.*internal\.example\.com/);
+        assert.equal(
+          error.message,
+          `Refusing to follow a redirect from "${URL_UNDER_TEST}" to "https://internal.example.com/"`,
+        );
         return true;
       },
     );

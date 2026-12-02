@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
@@ -183,10 +183,14 @@ class FakeWeb {
       return Promise.resolve(new Response('Not found', { status: 404 }));
     }
     const file = join(wellKnown, url.pathname.slice(prefix.length));
-    if (!existsSync(file) || statSync(file).isDirectory()) {
+    // Read directly and treat any failure as absent, rather than checking first
+    // and reading after, so the file cannot change between the two steps. Reading
+    // a directory fails too, which is the 404 a missing file gets.
+    try {
+      return Promise.resolve(new Response(readFileSync(file)));
+    } catch {
       return Promise.resolve(new Response('Not found', { status: 404 }));
     }
-    return Promise.resolve(new Response(readFileSync(file)));
   };
 }
 
@@ -574,7 +578,7 @@ describe('CLI - trust perimeter', () => {
     );
     const listed = await otl(root, 'trust', 'list');
     assert.equal(listed.code, 0, listed.stderr);
-    assert.match(listed.stdout, new RegExp(`^${LOU_DID.replace(/[.:]/g, '\\$&')}$`, 'm'));
+    assert.ok(listed.stdout.split('\n').includes(LOU_DID), `expected a line naming ${LOU_DID}`);
     assert.match(listed.stdout, /^ {2}types: OtlHostingCredential, OtlLeiCredential$/m);
     assert.match(listed.stdout, /^ {2}note: {2}walkthrough LOU$/m);
   });
@@ -675,9 +679,9 @@ describe('CLI - trust perimeter', () => {
       await otl(root, 'trust', 'add', '--did', LOU_DID);
       const removed = await otl(root, 'trust', 'remove', '--did', LOU_DID, '--type');
       assert.equal(removed.code, 1);
-      assert.match(
-        JSON.stringify(parseJson(await otl(root, 'trust', 'list', '--json'))),
-        new RegExp(LOU_DID),
+      assert.ok(
+        JSON.stringify(parseJson(await otl(root, 'trust', 'list', '--json'))).includes(LOU_DID),
+        'the issuer should still be trusted',
       );
     },
   );
@@ -1407,9 +1411,9 @@ describe('CLI - credential add and held', () => {
 
     const held = await otl(vasp.root, 'credential', 'held');
     assert.equal(held.code, 0, held.stderr);
-    assert.match(held.stdout, new RegExp(`^${credential.id}$`, 'm'));
+    assert.ok(held.stdout.split('\n').includes(credential.id), `expected a line naming ${credential.id}`);
     assert.match(held.stdout, /^ {2}type: {3}VerifiableCredential, OtlLeiCredential$/m);
-    assert.match(held.stdout, new RegExp(`^ {2}issuer: ${lou.did.replace(/[.:]/g, '\\$&')}$`, 'm'));
+    assert.ok(held.stdout.split('\n').includes(`  issuer: ${lou.did}`), 'expected the issuer line');
 
     const machine = parseJson(await otl(vasp.root, 'credential', 'held', '--json')) as { id: string }[];
     assert.deepEqual(

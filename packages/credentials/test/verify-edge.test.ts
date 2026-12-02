@@ -389,12 +389,12 @@ describe('verifying a credential: revocation (spec 5.1, 5.3)', () => {
       fetchStatusList: () => Promise.reject(new Error('connection refused')),
     });
     assert.equal(result.valid, false);
-    assert.match(
-      issuesOf(result),
-      new RegExp(
-        `Could not fetch status list ${STATUS_LIST_URL}: connection refused\\. ` +
-          `An unreachable status list invalidates the credential \\(spec 5\\.3\\)\\.`,
+    assert.ok(
+      issuesOf(result).includes(
+        `Could not fetch status list ${STATUS_LIST_URL}: connection refused. ` +
+          'An unreachable status list invalidates the credential (spec 5.3).',
       ),
+      issuesOf(result),
     );
   });
 });

@@ -539,7 +539,7 @@ describe(
           },
           (error) => {
             if (error) {
-              reject(error instanceof Error ? error : new Error(String(error)));
+              reject(new Error('the child process failed', { cause: error }));
               return;
             }
             outcomes = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')) as typeof outcomes;
