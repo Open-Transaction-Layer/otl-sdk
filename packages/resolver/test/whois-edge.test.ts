@@ -126,7 +126,7 @@ describe('verifying a presentation the caller supplies (spec 5.3)', () => {
       verifiableCredential: [],
     };
     await assert.rejects(
-      () => verifierFor(published, forged as unknown as VerifiablePresentation),
+      () => verifierFor(published, forged),
       resolutionErrorMatching(
         /^Presentation declares holder "did:webvh:QmX:attacker\.example", not "did:webvh/,
       ),
@@ -191,9 +191,9 @@ describe('verifying a presentation the caller supplies (spec 5.3)', () => {
     assert.equal(result.presentationIssue, 'Presentation carries no proof');
     assert.equal(result.credentials.length, 1);
     assert.equal(result.credentials[0]?.skipped, true);
-    assert.equal(result.credentials[0]?.valid, false);
+    assert.equal(result.credentials[0].valid, false);
     assert.match(
-      result.credentials[0]?.issues.join('; ') ?? '',
+      result.credentials[0].issues.join('; '),
       /Presentation proof did not verify: Presentation carries no proof \(spec 5\.3\)/,
     );
     assert.equal(result.valid.length, 0);

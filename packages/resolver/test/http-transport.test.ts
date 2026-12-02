@@ -16,7 +16,7 @@ import { FetchError, fetchJson, fetchText, type ResolvedAddress } from '../src/i
 const PUBLIC_ADDRESS = '93.184.216.34';
 
 function fetchReturning(response: () => Response): typeof globalThis.fetch {
-  return (() => Promise.resolve(response())) as unknown as typeof globalThis.fetch;
+  return () => Promise.resolve(response());
 }
 
 function errorOf(error: unknown): FetchError {
@@ -123,8 +123,9 @@ describe('fetch input and connection-time checks', () => {
   it('still refuses when a fetch rejects with no reason at all', async () => {
     // A rejection with no Error behind it must never come back as a response.
     // The error type here is not a FetchError; that is reported separately.
-    const nothing = (() =>
-      Promise.reject(undefined as unknown as Error)) as unknown as typeof globalThis.fetch;
+    const nothing: typeof globalThis.fetch = () =>
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a rejection with no reason is the case under test
+      Promise.reject(undefined);
     await assert.rejects(() => fetchText('https://vasp.example.com/x', { fetch: nothing }));
   });
 
@@ -504,6 +505,7 @@ describe(
             case '/never-answers':
               hanging.push({ end: () => response.destroy() });
               return;
+            case undefined:
             default:
               response.writeHead(400);
               response.end();
@@ -537,7 +539,7 @@ describe(
           },
           (error) => {
             if (error) {
-              reject(error);
+              reject(error instanceof Error ? error : new Error(String(error)));
               return;
             }
             outcomes = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')) as typeof outcomes;
@@ -575,22 +577,22 @@ describe(
     it('refuses a real 302 and names the location', () => {
       const outcome = outcomes['redirect'];
       assert.equal(outcome?.ok, false);
-      assert.equal(outcome?.name, 'FetchError');
+      assert.equal(outcome.name, 'FetchError');
       assert.match(
-        outcome?.message ?? '',
+        outcome.message ?? '',
         /Refusing to follow a redirect .* to "https:\/\/elsewhere\.example\/"/,
       );
-      assert.equal(outcome?.status, 302);
+      assert.equal(outcome.status, 302);
     });
 
     it('reports a real 404 with its status', () => {
       assert.equal(outcomes['missing']?.message, `HTTP 404 fetching "${base}/missing"`);
-      assert.equal(outcomes['missing']?.status, 404);
+      assert.equal(outcomes['missing'].status, 404);
     });
 
     it('reports a real 500 with its status', () => {
       assert.equal(outcomes['server-error']?.status, 500);
-      assert.match(outcomes['server-error']?.message ?? '', /HTTP 500/);
+      assert.match(outcomes['server-error'].message ?? '', /HTTP 500/);
     });
 
     it('returns an empty body for a real 204', () => {
@@ -599,26 +601,26 @@ describe(
 
     it('reports a real non-JSON body as invalid JSON', () => {
       assert.equal(outcomes['bad-json']?.ok, false);
-      assert.match(outcomes['bad-json']?.message ?? '', /did not return valid JSON/);
+      assert.match(outcomes['bad-json'].message ?? '', /did not return valid JSON/);
     });
 
     it('abandons a real chunked body that exceeds the cap', () => {
       assert.equal(outcomes['chunked-oversize']?.ok, false);
-      assert.match(outcomes['chunked-oversize']?.message ?? '', /exceeded the 1000-byte limit/);
+      assert.match(outcomes['chunked-oversize'].message ?? '', /exceeded the 1000-byte limit/);
     });
 
     it('refuses a real response whose Content-Length exceeds the cap before reading it', () => {
       assert.equal(outcomes['declared-oversize']?.ok, false);
       assert.match(
-        outcomes['declared-oversize']?.message ?? '',
+        outcomes['declared-oversize'].message ?? '',
         /declares 99999 bytes, above the 1000-byte limit/,
       );
     });
 
     it('times out a real server that never answers', () => {
       assert.equal(outcomes['never-answers']?.ok, false);
-      assert.equal(outcomes['never-answers']?.name, 'FetchError');
-      assert.match(outcomes['never-answers']?.message ?? '', /Timed out after 400ms/);
+      assert.equal(outcomes['never-answers'].name, 'FetchError');
+      assert.match(outcomes['never-answers'].message ?? '', /Timed out after 400ms/);
     });
   },
 );

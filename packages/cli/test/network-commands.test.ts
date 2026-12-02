@@ -857,7 +857,7 @@ describe('CLI - credential fetch', () => {
     assert.equal(parsed.holder, vasp.did);
     assert.equal(parsed.presentationVerified, true);
     assert.equal(parsed.credentials[0]?.typeName, 'OtlLeiCredential');
-    assert.equal(parsed.credentials[0]?.valid, true);
+    assert.equal(parsed.credentials[0].valid, true);
     assert.equal(parsed.valid.length, 1);
   });
 

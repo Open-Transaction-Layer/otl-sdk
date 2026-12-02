@@ -45,7 +45,7 @@ async function issueLei(setup: Setup, statusIndex = 7): Promise<Record<string, u
     credentialStatus: setup.statusEntry(statusIndex),
     validFrom: '2026-01-01T00:00:00Z',
   });
-  return credential as unknown as Record<string, unknown>;
+  return credential;
 }
 
 const louTrust = (): TrustPerimeter => new TrustPerimeter().addIssuer(LOU_DID, [OTL_LEI_CREDENTIAL]);

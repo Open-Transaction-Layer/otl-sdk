@@ -279,11 +279,8 @@ describe('document keys recovered from a published document (spec 3.3)', () => {
 
     const [recovered] = documentKeysOf(document);
     assert.equal(recovered?.fragment, 'jwk');
-    assert.deepEqual(recovered?.purposes, ['authentication', 'assertionMethod']);
-    assert.deepEqual(
-      Buffer.from(recovered?.publicKey.bytes ?? new Uint8Array()),
-      Buffer.from(key.publicKey.bytes),
-    );
+    assert.deepEqual(recovered.purposes, ['authentication', 'assertionMethod']);
+    assert.deepEqual(Buffer.from(recovered.publicKey.bytes), Buffer.from(key.publicKey.bytes));
   });
 });
 

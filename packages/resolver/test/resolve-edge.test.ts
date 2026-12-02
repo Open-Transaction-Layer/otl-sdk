@@ -17,7 +17,7 @@ import {
 
 /** A copy of the published document that a test may then damage. */
 function copyOfState(published: Published): DidDocument {
-  return structuredClone(published.withWhois.state) as DidDocument;
+  return structuredClone<DidDocument>(published.withWhois.state);
 }
 
 /** Edit one verification method of a document copy, leaving the rest untouched. */

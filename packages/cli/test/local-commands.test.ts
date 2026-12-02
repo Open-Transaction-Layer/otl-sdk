@@ -1103,7 +1103,7 @@ describe('CLI in-process - LEI credentials', () => {
     );
     const record = issuedRecords(root, created.scid)[body.credential.id];
     assert.equal(record?.listId, 'custom-1');
-    assert.equal(record?.subject, SUBJECT);
+    assert.equal(record.subject, SUBJECT);
   });
 
   it('gives each credential its own slot in the status list', async () => {
@@ -1474,7 +1474,9 @@ describe('CLI in-process - store operations', () => {
     const store = storeAt(root);
     store.removeDid(created.scid);
     assert.equal(existsSync(didDirOf(root, created.scid)), false);
-    assert.doesNotThrow(() => store.removeDid(created.scid));
+    assert.doesNotThrow(() => {
+      store.removeDid(created.scid);
+    });
   });
 
   it('stores held credentials under sanitised names and lists them in filename order', () => {
@@ -1535,7 +1537,7 @@ describe('CLI in-process - store operations', () => {
     const reloaded = storeAt(root).trustPerimeter().issuers();
     assert.equal(reloaded.length, 1);
     assert.equal(reloaded[0]?.did, 'did:webvh:QmLou:lou.example.org');
-    assert.equal(reloaded[0]?.note, 'GLEIF LOU');
+    assert.equal(reloaded[0].note, 'GLEIF LOU');
   });
 
   it('starts a log when appending to a DID that has none', async () => {
