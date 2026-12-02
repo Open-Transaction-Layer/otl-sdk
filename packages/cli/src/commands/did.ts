@@ -199,19 +199,13 @@ const defaultPurposeFor = (curve: Curve): string => (curve === 'X25519' ? 'keyAg
 
 const KEY_PURPOSES: readonly KeyPurpose[] = ['authentication', 'assertionMethod', 'keyAgreement'];
 
-/**
- * Parse a comma-separated `--purpose` value.
- *
- * The document builder only lists a key under the purposes it knows, so an
- * unrecognised value would otherwise add a verification method that belongs to
- * no relationship. This runs before any key is generated or the log is touched.
- */
+/** Parse `--purpose` before any key is generated: the document builder silently drops unknown values. */
 function parsePurposes(value: string): KeyPurpose[] {
   return value.split(',').map((raw) => {
     const purpose = raw.trim();
     const known = KEY_PURPOSES.find((p) => p === purpose);
     if (known === undefined) {
-      throw new CliError(purpose === '' ? 'Empty --purpose value' : `Unknown --purpose "${purpose}"`, {
+      throw new CliError(`Unknown --purpose "${purpose}"`, {
         hint: `Use one or more of ${KEY_PURPOSES.join(', ')}, separated by commas.`,
       });
     }
