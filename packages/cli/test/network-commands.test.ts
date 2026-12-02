@@ -285,12 +285,17 @@ function freePort(): Promise<number> {
   });
 }
 
-/** Generate a throwaway self-signed certificate, the same way the walkthrough does. */
+/**
+ * Generate a throwaway self-signed certificate, the same way the walkthrough does.
+ *
+ * The certificate is taken from openssl's output rather than read back from disk,
+ * so the trust anchor the test client uses never comes from file data.
+ */
 function makeCertificate(): { certPath: string; keyPath: string; ca: Buffer } {
   const dir = scratch();
   const certPath = join(dir, 'otl-dev.crt');
   const keyPath = join(dir, 'otl-dev.key');
-  execFileSync(
+  const ca = execFileSync(
     'openssl',
     [
       'req',
@@ -307,11 +312,12 @@ function makeCertificate(): { certPath: string; keyPath: string; ca: Buffer } {
       '-keyout',
       keyPath,
       '-out',
-      certPath,
+      '-',
     ],
-    { stdio: 'ignore' },
+    { stdio: ['ignore', 'pipe', 'ignore'] },
   );
-  return { certPath, keyPath, ca: readFileSync(certPath) };
+  writeFileSync(certPath, ca);
+  return { certPath, keyPath, ca };
 }
 
 /**
