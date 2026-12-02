@@ -61,8 +61,7 @@ describe('CLI - input files that cannot be read', () => {
     writeFileSync(bad, '{ not json');
     const result = await otl(home, 'did', 'add-service', '--file', bad);
     assert.equal(result.code, 1);
-    assert.match(result.stderr, /not valid JSON/);
-    assert.ok(result.stderr.includes(bad), result.stderr);
+    assert.match(result.stderr, /Service entry is not valid JSON/);
   });
 
   it('did add-service still reports an invalid --service string', async () => {

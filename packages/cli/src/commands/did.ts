@@ -210,19 +210,12 @@ export async function didAddService(args: ParsedArgs, store: Store, out: Output)
     throw new CliError('Provide the service entry with --file <path> or --service <json>');
   }
 
-  // --service wins when both are given, as before. A path that cannot be read
-  // is reported as such, apart from contents that are not valid JSON.
   const source = inline ?? readInputFile(requireOption(args, 'file'));
   let service: ServiceEntry;
   try {
     service = JSON.parse(source) as ServiceEntry;
   } catch (cause) {
-    throw new CliError(
-      inline === undefined && file !== undefined
-        ? `Service entry in ${file} is not valid JSON`
-        : 'Service entry is not valid JSON',
-      { cause },
-    );
+    throw new CliError('Service entry is not valid JSON', { cause });
   }
 
   const entry = await withRotation(args, store, meta, out, (rotation) =>
