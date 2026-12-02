@@ -18,6 +18,7 @@ import { KeyAlreadyExistsError, type Curve, type KeyInfo } from '@open-transacti
 import { flag, optionalOption, requireOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
+import { readInputFile } from '../read-input.ts';
 import type { DidMeta, Store } from '../store.ts';
 
 const MANAGEMENT_LABEL = (n: number) => `did-management-${n}`;
@@ -209,12 +210,19 @@ export async function didAddService(args: ParsedArgs, store: Store, out: Output)
     throw new CliError('Provide the service entry with --file <path> or --service <json>');
   }
 
+  // --service wins when both are given, as before. A path that cannot be read
+  // is reported as such, apart from contents that are not valid JSON.
+  const source = inline ?? readInputFile(requireOption(args, 'file'));
   let service: ServiceEntry;
   try {
-    const { readFileSync } = await import('node:fs');
-    service = JSON.parse(inline ?? readFileSync(requireOption(args, 'file'), 'utf8')) as ServiceEntry;
+    service = JSON.parse(source) as ServiceEntry;
   } catch (cause) {
-    throw new CliError('Service entry is not valid JSON', { cause });
+    throw new CliError(
+      inline === undefined && file !== undefined
+        ? `Service entry in ${file} is not valid JSON`
+        : 'Service entry is not valid JSON',
+      { cause },
+    );
   }
 
   const entry = await withRotation(args, store, meta, out, (rotation) =>
