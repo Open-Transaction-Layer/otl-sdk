@@ -12,6 +12,7 @@ import {
   keyFromKeyInfo,
   parseVersionId,
   validateDidLog,
+  type KeyPurpose,
   type ServiceEntry,
 } from '@open-transaction-layer/core';
 import { KeyAlreadyExistsError, type Curve, type KeyInfo } from '@open-transaction-layer/keys';
@@ -166,9 +167,7 @@ export async function didAddKey(args: ParsedArgs, store: Store, out: Output): Pr
   const meta = store.resolveMeta(optionalOption(args, 'did'));
   const label = requireOption(args, 'label', 'The verification method fragment, e.g. --label agreement-key');
   const curve = parseCurve(optionalOption(args, 'curve'));
-  const purposes = (optionalOption(args, 'purpose') ?? defaultPurposeFor(curve))
-    .split(',')
-    .map((p) => p.trim());
+  const purposes = parsePurposes(optionalOption(args, 'purpose') ?? defaultPurposeFor(curve));
 
   const current = store.readLog(meta.scid).at(-1);
   const fragment = `#${label.replace(/^#/, '')}`;
@@ -189,7 +188,7 @@ export async function didAddKey(args: ParsedArgs, store: Store, out: Output): Pr
       signingKeyLabel: rotation.signingKeyLabel,
       nextKeyLabel: rotation.nextKeyLabel,
       versionTime: rotation.versionTime,
-      keys: [keyFromKeyInfo(label, key, purposes as never)],
+      keys: [keyFromKeyInfo(label, key, purposes)],
     }),
   );
 
@@ -197,6 +196,28 @@ export async function didAddKey(args: ParsedArgs, store: Store, out: Output): Pr
 }
 
 const defaultPurposeFor = (curve: Curve): string => (curve === 'X25519' ? 'keyAgreement' : 'assertionMethod');
+
+const KEY_PURPOSES: readonly KeyPurpose[] = ['authentication', 'assertionMethod', 'keyAgreement'];
+
+/**
+ * Parse a comma-separated `--purpose` value.
+ *
+ * The document builder only lists a key under the purposes it knows, so an
+ * unrecognised value would otherwise add a verification method that belongs to
+ * no relationship. This runs before any key is generated or the log is touched.
+ */
+function parsePurposes(value: string): KeyPurpose[] {
+  return value.split(',').map((raw) => {
+    const purpose = raw.trim();
+    const known = KEY_PURPOSES.find((p) => p === purpose);
+    if (known === undefined) {
+      throw new CliError(purpose === '' ? 'Empty --purpose value' : `Unknown --purpose "${purpose}"`, {
+        hint: `Use one or more of ${KEY_PURPOSES.join(', ')}, separated by commas.`,
+      });
+    }
+    return known;
+  });
+}
 
 export async function didAddService(args: ParsedArgs, store: Store, out: Output): Promise<void> {
   const meta = store.resolveMeta(optionalOption(args, 'did'));
