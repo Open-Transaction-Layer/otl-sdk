@@ -354,6 +354,28 @@ describe('CLI - trust perimeter', () => {
     assert.match(listed.stdout, /GLEIF LOU/);
   });
 
+  it('records an allowed counterparty and lists it', async () => {
+    const home = freshHome();
+    await otl(home, 'trust', 'allow', '--did', 'did:webvh:QmScid:vasp.example.org');
+    const listed = await otl(home, 'trust', 'list');
+    assert.match(listed.stdout, /vasp\.example\.org/);
+    assert.match(listed.stdout, /allowed whoever vouches for it/);
+    assert.doesNotMatch(listed.stdout, /empty/);
+
+    const json = JSON.parse((await otl(home, 'trust', 'list', '--json')).stdout) as {
+      allowedCounterparties: string[];
+    };
+    assert.deepEqual(json.allowedCounterparties, ['did:webvh:QmScid:vasp.example.org']);
+  });
+
+  it('stops allowing a counterparty', async () => {
+    const home = freshHome();
+    await otl(home, 'trust', 'allow', '--did', 'did:webvh:QmScid:vasp.example.org');
+    await otl(home, 'trust', 'unallow', '--did', 'did:webvh:QmScid:vasp.example.org');
+    const listed = await otl(home, 'trust', 'list');
+    assert.match(listed.stdout, /empty/);
+  });
+
   it('warns when an issuer is removed entirely', async () => {
     const home = freshHome();
     await otl(home, 'trust', 'add', '--did', 'did:webvh:QmScid:lou.example.org');

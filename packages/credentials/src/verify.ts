@@ -139,14 +139,27 @@ export async function verifyCredential(
   // whoever presented this credential, so fetching first would let any stranger
   // steer us at hosts of their choosing (T-VC-02). Nothing above this line
   // touches the network, and the early return keeps it that way.
-  if (!trustPerimeter.trusts(issuer, type.typeName)) {
+  //
+  // Spec 6.1 also lets a verifier allow specific counterparty DIDs "whoever
+  // vouches for them", so a credential about an allowed subject is accepted
+  // without its issuer being trusted. The allow list is part of the perimeter,
+  // so this decision is still made locally before any network request. It
+  // replaces only the issuer check: the proof, revocation, validity and
+  // binding checks below all still run. A subject on the deny list is never
+  // allowed, even if a hand-edited perimeter file lists it in both.
+  const subjectAllowed =
+    typeof subject === 'string' &&
+    trustPerimeter.isExplicitlyAllowed(subject) &&
+    !trustPerimeter.isDenied(subject);
+  if (!subjectAllowed && !trustPerimeter.trusts(issuer, type.typeName)) {
     return {
       valid: false,
       typeName: type.typeName,
       issues: [
         ...issues,
         `Issuer "${issuer}" is not in the local trust perimeter for ${type.typeName} (spec 6.1). ` +
-          `Trust is a local decision; add the issuer explicitly to accept its credentials.`,
+          `Trust is a local decision; add the issuer explicitly to accept its credentials, ` +
+          `or allow the subject.`,
       ],
     };
   }

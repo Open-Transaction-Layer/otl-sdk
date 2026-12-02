@@ -297,13 +297,35 @@ otl trust remove --did <issuer-did> [--type <types>]
 
 Removes the issuer, or only the listed types. With `--json` it prints the perimeter.
 
+### `trust allow`
+
+```text
+otl trust allow --did <did>
+```
+
+Allows a counterparty DID whoever vouches for it, as §6.1 provides. A credential whose
+subject is this DID is accepted from any issuer, provided its proof, validity and
+revocation status still check out, so use it only for a participant you have chosen to deal
+with directly. Allowing a DID takes it off the deny list. With `--json` it prints the
+perimeter.
+
+### `trust unallow`
+
+```text
+otl trust unallow --did <did>
+```
+
+Stops allowing the DID, after which its credentials are accepted only from a trusted
+issuer. With `--json` it prints the perimeter.
+
 ### `trust list`
 
 ```text
 otl trust list
 ```
 
-Lists the trusted issuers with their types and notes. With `--json` it prints the perimeter.
+Lists the trusted issuers with their types and notes, followed by any allowed and denied
+counterparty DIDs. With `--json` it prints the perimeter.
 
 ## Cryptography
 
