@@ -2,11 +2,12 @@
  * Publication: writing the tree an operator uploads, and serving it locally.
  */
 
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { optionalOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
+import { readFileOrFail } from '../read-file.ts';
 import type { Store } from '../store.ts';
 
 /** Media types by extension; anything else in the export tree is JSON. */
@@ -52,25 +53,6 @@ function listFiles(dir: string, prefix = ''): string[] {
 const findSecrets = (dir: string): string[] =>
   listFiles(dir).filter((file) => /(^|\/)(keys|prerotation|issued)\b|\.pem$|\.key$/.test(file));
 
-/** Why a TLS file could not be read, in words an operator can act on. */
-const READ_FAILURES: Readonly<Record<string, string>> = {
-  ENOENT: 'file not found',
-  EACCES: 'permission denied',
-  EPERM: 'permission denied',
-  EISDIR: 'path is a directory',
-};
-
-/** Read a TLS file named by `option`, turning a filesystem failure into a `CliError`. */
-function readTlsFile(option: string, path: string): Buffer {
-  try {
-    return readFileSync(path);
-  } catch (error) {
-    const code = error instanceof Error && 'code' in error ? String(error.code) : '';
-    const reason = READ_FAILURES[code] ?? (code === '' ? 'unreadable' : `unreadable (${code})`);
-    throw new CliError(`Cannot read ${option} ${path}: ${reason}`, { cause: error });
-  }
-}
-
 /**
  * Serve the export tree over HTTPS for local testing.
  *
@@ -99,8 +81,8 @@ export async function cmdServe(args: ParsedArgs, store: Store, out: Output): Pro
 
   // Read both files before anything else so an unreadable path is reported as
   // an operator error rather than escaping as a raw filesystem exception.
-  const cert = readTlsFile('--cert', certPath);
-  const key = readTlsFile('--key', keyPath);
+  const cert = readFileOrFail('--cert', certPath);
+  const key = readFileOrFail('--key', keyPath);
 
   const { createServer: createTlsServer } = await import('node:https');
 
