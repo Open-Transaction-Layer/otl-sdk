@@ -2,7 +2,7 @@
  * Publication: writing the tree an operator uploads, and serving it locally.
  */
 
-import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { optionalOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
@@ -52,6 +52,25 @@ function listFiles(dir: string, prefix = ''): string[] {
 const findSecrets = (dir: string): string[] =>
   listFiles(dir).filter((file) => /(^|\/)(keys|prerotation|issued)\b|\.pem$|\.key$/.test(file));
 
+/** Why a TLS file could not be read, in words an operator can act on. */
+const READ_FAILURES: Readonly<Record<string, string>> = {
+  ENOENT: 'file not found',
+  EACCES: 'permission denied',
+  EPERM: 'permission denied',
+  EISDIR: 'path is a directory',
+};
+
+/** Read a TLS file named by `option`, turning a filesystem failure into a `CliError`. */
+function readTlsFile(option: string, path: string): Buffer {
+  try {
+    return readFileSync(path);
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+    const reason = READ_FAILURES[code] ?? (code === '' ? 'unreadable' : `unreadable (${code})`);
+    throw new CliError(`Cannot read ${option} ${path}: ${reason}`, { cause: error });
+  }
+}
+
 /**
  * Serve the export tree over HTTPS for local testing.
  *
@@ -78,7 +97,11 @@ export async function cmdServe(args: ParsedArgs, store: Store, out: Output): Pro
     });
   }
 
-  const { readFileSync } = await import('node:fs');
+  // Read both files before anything else so an unreadable path is reported as
+  // an operator error rather than escaping as a raw filesystem exception.
+  const cert = readTlsFile('--cert', certPath);
+  const key = readTlsFile('--key', keyPath);
+
   const { createServer: createTlsServer } = await import('node:https');
 
   const handler = (request: { url?: string }, response: import('node:http').ServerResponse) => {
@@ -111,10 +134,7 @@ export async function cmdServe(args: ParsedArgs, store: Store, out: Output): Pro
     createReadStream(target).pipe(response);
   };
 
-  const server = createTlsServer(
-    { cert: readFileSync(certPath), key: readFileSync(keyPath) },
-    handler as never,
-  );
+  const server = createTlsServer({ cert, key }, handler as never);
 
   await new Promise<void>((resolvePromise) =>
     server.listen(port, () => {
