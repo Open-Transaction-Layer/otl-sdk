@@ -15,3 +15,4 @@ packages/*/LICENSE
 packages/*/NOTICE
 api-docs
 sbom/
+coverage/
