@@ -83,8 +83,12 @@ export async function cmdValidate(args: ParsedArgs, _store: Store, out: Output):
           `    entry ${check.entry}: ${check.approvedBy.length} of ${check.threshold} required ` +
             `(${check.satisfied ? 'met' : 'NOT met'})`,
         );
+        // Who is missing only matters where the threshold failed; listing every
+        // witness for every entry makes a long log's output unreadable.
+        if (check.satisfied) continue;
+        const approved = new Set(check.approvedBy);
         for (const witness of check.witnesses) {
-          out.print(`      ${check.approvedBy.includes(witness) ? 'approved' : 'missing '} ${witness}`);
+          out.print(`      ${approved.has(witness) ? 'approved' : 'missing '} ${witness}`);
         }
       }
     }

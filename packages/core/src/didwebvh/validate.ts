@@ -36,6 +36,7 @@ import { SCID_PLACEHOLDER, type DidDocument, type DidLogEntry } from './types.ts
 import {
   checkWitnesses,
   governingWitness,
+  MAX_PROOF_VERIFICATIONS,
   parseWitnessParameter,
   parseWitnessProofs,
   witnessAfter,
@@ -506,9 +507,17 @@ export async function validateDidLog(
       if ('error' in parsedProofs) {
         add(parsedProofs.error);
       } else {
-        const outcome = await checkWitnesses(entries, governing, parsedProofs.sets);
+        const outcome = await checkWitnesses(entries, governing, parsedProofs.sets, {
+          now: new Date(nowMs),
+        });
         witnessChecks = outcome.checks;
         rejectedWitnessProofs = outcome.rejected;
+        if (outcome.budgetExceeded) {
+          add(
+            `did-witness.json needed more than ${MAX_PROOF_VERIFICATIONS} signature verifications, ` +
+              `so it was not checked further and the witness thresholds cannot be shown to be met`,
+          );
+        }
         for (const check of outcome.checks) {
           if (!check.satisfied) {
             add(

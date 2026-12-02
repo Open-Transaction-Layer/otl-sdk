@@ -1056,4 +1056,28 @@ describe('witnessed DIDs (did:webvh §Witnesses)', () => {
     });
     assert.ok(!requested.some((url) => url.endsWith('did-witness.json')), requested.join(', '));
   });
+
+  it('makes no witness request when every witness parameter is malformed', async () => {
+    // The entry is invalid on its own, so there is nothing the proofs could fix.
+    const tampered = log
+      .trim()
+      .split('\n')
+      .map((line) => {
+        const entry = JSON.parse(line) as { parameters: Record<string, unknown> };
+        entry.parameters['witness'] = { threshold: 0, witnesses: [] };
+        return JSON.stringify(entry);
+      })
+      .join('\n');
+    const requested: string[] = [];
+    const fetchImpl = serveMap({ [didLogUrl(did)]: tampered, [didWitnessUrl(did)]: witnessFile });
+    const result = await validateDid(did, {
+      requirePreRotation: false,
+      fetch: (async (input: URL | string, init?: RequestInit) => {
+        requested.push(String(input));
+        return fetchImpl(input, init);
+      }) as typeof globalThis.fetch,
+    });
+    assert.equal(result.valid, false);
+    assert.ok(!requested.some((url) => url.endsWith('did-witness.json')), requested.join(', '));
+  });
 });

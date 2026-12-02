@@ -12,6 +12,7 @@
  */
 
 import {
+  declaresWitnesses,
   parseDidLog,
   validateDidLog,
   type DidDocument,
@@ -101,21 +102,6 @@ export async function validateDid(did: string, options: DidValidationOptions = {
   if (memory && result.valid && result.head) await memory.record(result.head);
 
   return { ...result, entries };
-}
-
-/** True when any entry turns witnessing on. */
-function declaresWitnesses(entries: readonly DidLogEntry[]): boolean {
-  return entries.some((entry) => {
-    const parameters: unknown = (entry as { parameters?: unknown } | null)?.parameters;
-    const witness: unknown =
-      typeof parameters === 'object' && parameters !== null
-        ? (parameters as Record<string, unknown>)['witness']
-        : undefined;
-    // Anything other than absent, null or {} is either a requirement or
-    // malformed, and either way the validator must see the proofs.
-    if (witness === undefined || witness === null) return false;
-    return !(typeof witness === 'object' && Object.keys(witness).length === 0);
-  });
 }
 
 /**
