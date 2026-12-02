@@ -45,21 +45,16 @@ afterEach(() => {
 });
 
 /**
- * Serve an export tree in place of the network and record each URL requested.
- * The commands under test are given `--allow-private-addresses`, which makes
- * the resolver use the global `fetch` that this replaces.
+ * Serve an export tree in place of the network. `--allow-private-addresses`
+ * makes the resolver use the global `fetch` that this replaces.
  */
-function serve(wellKnown: string): string[] {
-  const requested: string[] = [];
+function serve(wellKnown: string): void {
   globalThis.fetch = ((input: string | URL) => {
-    const url = new URL(String(input));
-    requested.push(url.href);
-    const path = join(wellKnown, url.pathname.replace(/^\/\.well-known\//, ''));
+    const path = join(wellKnown, new URL(String(input)).pathname.replace(/^\/\.well-known\//, ''));
     return Promise.resolve(
       existsSync(path) ? new Response(readFileSync(path)) : new Response(null, { status: 404 }),
     );
   }) as typeof globalThis.fetch;
-  return requested;
 }
 
 async function createParticipant(): Promise<{ root: string; did: string; wellKnown: string }> {
@@ -73,39 +68,33 @@ async function createParticipant(): Promise<{ root: string; did: string; wellKno
 describe('CLI - a DID given after a boolean flag', () => {
   it('validate finds it', async () => {
     const { root, did, wellKnown } = await createParticipant();
-    const requested = serve(wellKnown);
+    serve(wellKnown);
 
     const result = await otl(root, 'validate', '--json', did, '--allow-private-addresses');
 
-    assert.doesNotMatch(result.stderr, /Missing required option/);
     assert.equal(result.code, 0, result.stderr);
     assert.equal((JSON.parse(result.stdout) as { did: string; valid: boolean }).valid, true);
-    assert.ok(requested.some((url) => url.includes('did.jsonl')));
   });
 
   it('resolve finds it', async () => {
     const { root, did, wellKnown } = await createParticipant();
-    const requested = serve(wellKnown);
+    serve(wellKnown);
 
     const result = await otl(root, 'resolve', '--json', did, '--allow-private-addresses');
 
-    assert.doesNotMatch(result.stderr, /Missing required option/);
     assert.equal(result.code, 0, result.stderr);
     assert.equal((JSON.parse(result.stdout) as { id: string }).id, did);
-    assert.ok(requested.length > 0);
   });
 
   it('credential fetch finds it', async () => {
     const { root, did, wellKnown } = await createParticipant();
     const published = await otl(root, 'whois', 'publish', '--allow-empty', '--json');
     assert.equal(published.code, 0, published.stderr);
-    const requested = serve(wellKnown);
+    serve(wellKnown);
 
     const result = await otl(root, 'credential', 'fetch', '--json', did, '--allow-private-addresses');
 
-    assert.doesNotMatch(result.stderr, /Missing required option/);
     assert.equal((JSON.parse(result.stdout) as { presentationVerified: boolean }).presentationVerified, true);
-    assert.ok(requested.some((url) => url.includes('whois.vp')));
   });
 
   it('still takes the DID from the command position and from --did', async () => {

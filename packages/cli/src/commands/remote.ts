@@ -33,11 +33,7 @@ export const fetchOptionsFrom = (args: ParsedArgs) => {
   };
 };
 
-/**
- * The DID a counterparty command acts on: the argument in the command position,
- * else the first positional argument (what follows a flag such as `--json`),
- * else `--did`.
- */
+/** The DID from the command position, else the first positional argument (after a flag), else `--did`. */
 const didArgument = (args: ParsedArgs, commandIndex: number): string =>
   args.command[commandIndex] ?? args.positional[0] ?? requireOption(args, 'did');
 
