@@ -52,7 +52,7 @@ describe('CLI - input files that cannot be read', () => {
     const result = await otl(home, 'did', 'add-service', '--file', missing);
     assert.equal(result.code, 1);
     assert.ok(result.stderr.includes(missing), result.stderr);
-    assert.match(result.stderr, /no such file or directory/);
+    assert.match(result.stderr, /file not found/);
     assert.doesNotMatch(result.stderr, /not valid JSON/);
   });
 
@@ -85,7 +85,7 @@ describe('CLI - input files that cannot be read', () => {
     const result = await otl(home, 'credential', 'add', '--file', missing);
     assert.equal(result.code, 1);
     assert.ok(result.stderr.includes(missing), result.stderr);
-    assert.match(result.stderr, /no such file or directory/);
+    assert.match(result.stderr, /file not found/);
     assert.doesNotMatch(result.stderr, /not valid JSON/);
   });
 

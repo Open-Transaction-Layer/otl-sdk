@@ -11,7 +11,7 @@ import { defaultRegistry } from '@open-transaction-layer/credentials';
 import { flag, optionalOption, requireOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
-import { readInputFile } from '../read-input.ts';
+import { readFileOrFail } from '../read-file.ts';
 import type { Store } from '../store.ts';
 
 /**
@@ -31,7 +31,7 @@ export async function cmdCredentialAdd(args: ParsedArgs, store: Store, out: Outp
   const meta = store.resolveMeta(optionalOption(args, 'did'));
   const file = requireOption(args, 'file', 'Path to the credential JSON');
 
-  const text = readInputFile(file);
+  const text = readFileOrFail('--file', file).toString('utf8');
   let credential: { id?: string; type?: unknown; credentialSubject?: { id?: string } };
   try {
     credential = JSON.parse(text) as typeof credential;
