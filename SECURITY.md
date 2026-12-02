@@ -3,9 +3,10 @@
 ## Reporting a vulnerability
 
 Please report security issues privately through GitHub's private vulnerability
-reporting on this repository, under **Security → Report a vulnerability**. That
-is the only reporting channel because it needs no shared mailbox and it keeps
-the report and the fix in one place.
+reporting on this repository, under **Security → Report a vulnerability**, or
+go straight to the [report form](https://github.com/Open-Transaction-Layer/otl-sdk/security/advisories/new).
+That is the only reporting channel because it needs no shared mailbox and it
+keeps the report and the fix in one place.
 
 Please do not open a public issue for a security problem, and please do not
 disclose it publicly until a fix is available.
