@@ -358,7 +358,7 @@ describe('CLI - trust perimeter', () => {
     const home = freshHome();
     await otl(home, 'trust', 'allow', '--did', 'did:webvh:QmScid:vasp.example.org');
     const listed = await otl(home, 'trust', 'list');
-    assert.match(listed.stdout, /vasp\.example\.org/);
+    assert.ok(listed.stdout.includes('did:webvh:QmScid:vasp.example.org'));
     assert.match(listed.stdout, /allowed whoever vouches for it/);
     assert.doesNotMatch(listed.stdout, /empty/);
 
