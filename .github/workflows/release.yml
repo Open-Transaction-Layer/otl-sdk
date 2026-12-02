@@ -56,6 +56,39 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
 
+  sbom:
+    name: sbom
+    needs: check
+    # Read-only and holds no secret. It writes the dependencies recorded in
+    # package-lock.json as two CycloneDX documents and keeps them as a workflow
+    # artifact, because files cannot be added to a release once it is published.
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # The lockfile is read directly, so nothing is installed. The production
+      # document describes what a user of the packages receives and the build
+      # document adds the development tooling that produced them.
+      - name: Generate the software bills of materials
+        run: |
+          set -euo pipefail
+          mkdir sbom
+          npm sbom --package-lock-only --sbom-format cyclonedx --omit=dev > sbom/production.cdx.json
+          npm sbom --package-lock-only --sbom-format cyclonedx > sbom/build.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom
+          if-no-files-found: error
+          retention-days: 90
+
   release:
     name: release
     needs: check

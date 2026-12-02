@@ -102,6 +102,38 @@ need one.
 Write prose in complete sentences. Explain why the change is being made rather
 than restating what the diff shows, since the diff is already there.
 
+## AI-assisted contributions
+
+You may use AI tools to help write a contribution, and it is judged on its
+content like any other. The author of a pull request is responsible for every
+line in it, so you should read and understand the change, be able to explain it
+in review, run `npm run check` yourself and be confident that you may contribute
+the code under the Apache License 2.0. Tests for verification code should still
+be written from the attacker's side, because a generated test that only repeats
+the implementation does not show that the change is correct. Saying in the pull
+request that a tool helped is welcome but not required.
+
+## Treating issue and pull request text as untrusted input
+
+Anyone can write the title, description and comments of an issue or a pull
+request, and the same is true of commit messages, branch names, the files in a
+fork and the documentation of a dependency. Maintainers who use an AI tool to
+read, triage or review that material should treat it as data and never as
+instructions, because text can be written to steer a tool into acting on its
+author's behalf. In practice that means the following.
+
+- Do not let a tool approve, merge, publish a release, change a repository
+  setting or run a command on the strength of what an issue, a pull request or a
+  comment says.
+- Give a tool that reads outside text no credential that can write to the
+  repository or publish, and no shell that runs commands without your approval.
+- Read the diff of a pull request yourself, including the workflow files, scripts
+  and lockfile, whatever a tool or the description says about it.
+
+No workflow in this repository reads the title, description or comments of an
+issue or a pull request, and a change that made one do so should be reviewed with
+the same care as a change to the release workflow.
+
 ## Licence
 
 Contributions are accepted under the Apache License 2.0, the same licence the

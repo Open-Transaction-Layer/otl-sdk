@@ -90,10 +90,12 @@ Every release is published to npm by this repository's release workflow, which
 starts only when a maintainer publishes a GitHub release for a commit on `main`
 and stages the packages only after a reviewer approves it, and a maintainer then
 approves the staged versions on npm with two-factor authentication before they can
-be installed. npm records a provenance attestation that names the repository, the
-workflow and the commit the package was built from. The packages are published
-without any long-lived npm credential, because npm accepts only the workflow's
-short-lived identity and only to stage.
+be installed. The packages are published without any long-lived npm credential,
+because npm accepts only the workflow's short-lived identity and only to stage.
+The workflow asks npm to record a provenance attestation for each package, which
+names the repository, the workflow and the commit that the package was built
+from, and the check below tells you whether a version you installed has one that
+verifies.
 
 To check the packages in your own project, run this from the project root after
 installing:
@@ -104,11 +106,26 @@ npm audit signatures
 
 It verifies the registry signature of every installed package and the
 provenance attestation of each package that has one, and it reports any package
-whose signature or attestation does not verify. The npm page of a package also
-shows a provenance badge that links to the attestation and from there to the
-exact commit and workflow run. Each release is a GitHub release whose tag is `v`
-followed by the version, such as `v0.2.0`, so the published contents can be
-compared with the source at that tag.
+whose signature or attestation does not verify. It also counts the packages whose
+attestation verified, and `npm audit signatures --json --include-attestations`
+lists them, so a version that you expected to carry an attestation but that is
+missing from that list should not be trusted until you have found out why.
+
+To compare a package with what the release notes state, read the integrity value
+that npm holds for the version you installed and compare it character by
+character with the value in the notes of the GitHub release for that version,
+wherever the notes list one.
+
+```bash
+npm view @open-transaction-layer/core@0.2.0 dist.integrity
+node -p "require('./package-lock.json').packages['node_modules/@open-transaction-layer/core'].integrity"
+```
+
+The first command asks the registry and the second reads the value that your
+own lockfile recorded when you installed, so the two should agree with each
+other as well as with the release notes. Each release is a GitHub release whose
+tag is `v` followed by the version, such as `v0.2.0`, so the published contents
+can also be compared with the source at that tag.
 
 Version 0.0.1 of each package is an empty placeholder that reserves the name and
 was not built by the release workflow, so it carries no provenance and contains
@@ -179,14 +196,18 @@ The ones that affect use:
   types but no envelope, so two conformant implementations cannot interoperate.
   We implement JWE Compact with ECDH-ES + A256GCM. Note it is confidential but
   **not sender-authenticated**.
-- **The JSON-LD context is not published at its URL.** `@open-transaction-layer/credentials`
-  ships it and resolves it from disk, which is what makes expansion work, but
-  `https://www.otl.network/contexts/identity/v1` does not resolve. A verifier that
-  does not use the bundled loader will therefore drop every term the context
-  defines, and because `eddsa-jcs-2022` canonicalizes the raw JSON the
-  signature will still verify, so that failure is silent. The URL is hashed
-  into the proof configuration and therefore covered by the signature, so this
-  cannot be retrofitted to credentials already issued.
+
+## Software bill of materials
+
+The packages depend only on each other and have no third-party runtime
+dependencies. To produce a CycloneDX software bill of materials for them as
+installed in your own project, run this from the project root after installing,
+and note that npm refuses to describe a project whose `package.json` has no
+`version`.
+
+```bash
+npm sbom --sbom-format cyclonedx --omit=dev
+```
 
 ## Contributing and licence
 
