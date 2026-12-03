@@ -13,7 +13,14 @@ npm run check
 ```
 
 `npm run check` runs the build, typecheck, lint, format check and the full test
-suite, which is the same set of steps CI runs.
+suite under coverage, which is the same set of steps CI runs.
+
+`npm run test:coverage` runs the test suite with Node's built-in coverage over
+the source of every package and the CLI. It prints a per-file table with the
+uncovered line ranges, writes an `lcov` report to `coverage/lcov.info`, and
+fails when line, branch or function coverage drops below the floors set in the
+script in `package.json`. A change that adds code should add tests that keep
+those numbers up, and the floors only ever move upwards.
 
 `npm run docs` builds the API reference into `api-docs/` from the doc comments in
 the source, and it fails on a broken link or an unresolvable type, so a new
