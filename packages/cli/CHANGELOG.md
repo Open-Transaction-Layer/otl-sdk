@@ -1,5 +1,18 @@
 # @open-transaction-layer/cli
 
+## 0.2.1
+
+### Patch Changes
+
+- [#42](https://github.com/Open-Transaction-Layer/otl-sdk/pull/42) [`b1bbb19`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/b1bbb190aa51e1483506b2702da5e1c66585e11b) Thanks [@mfoyle-otl](https://github.com/mfoyle-otl)! - `otl sign`, `verify`, `encrypt` and `decrypt` now report a `--file` that cannot be read as an error naming the path and the reason, instead of printing a stack trace.
+- Updated dependencies []:
+  - @open-transaction-layer/core@0.2.1
+  - @open-transaction-layer/credentials@0.2.1
+  - @open-transaction-layer/jwe@0.2.1
+  - @open-transaction-layer/keys@0.2.1
+  - @open-transaction-layer/keys-dev@0.2.1
+  - @open-transaction-layer/resolver@0.2.1
+
 ## 0.2.0
 
 ### Minor Changes
