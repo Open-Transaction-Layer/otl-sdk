@@ -14,6 +14,7 @@ import {
   type StatusListCredential,
 } from '@open-transaction-layer/core';
 import {
+  DEFAULT_MAX_STATUS_LIST_AGE_MS,
   issueCredential,
   OtlHostingCredentialType,
   OtlLeiCredentialType,
@@ -35,8 +36,47 @@ import type { DidMeta, Store } from '../store.ts';
 const ISSUANCE_FRAGMENT = 'credential-issuance-key';
 const DEFAULT_LIST_ID = '1';
 
-/** Spec 5.2: how long a published status list stays usable before reissue. */
-const STATUS_LIST_LIFETIME_MS = 60 * 60 * 1000;
+/**
+ * Spec 5.2: how long a published status list stays usable before reissue.
+ *
+ * This is a local default and not a protocol constant. `validUntil` is how long
+ * a copy of the list taken before a revocation can be replayed, so a shorter
+ * lifetime narrows that window and a longer one means fewer re-signings. The
+ * default favours the narrow window, and `--list-lifetime` lets an operator
+ * trade it for fewer re-signings.
+ */
+const DEFAULT_STATUS_LIST_LIFETIME_MS = 60 * 60 * 1000;
+
+/** Suggested cache lifetime of a list, which a list must not be shorter-lived than. */
+const STATUS_LIST_TTL_MS = 300_000;
+
+/**
+ * Read `--list-lifetime`, a whole number of minutes or hours such as `90m` or `6h`.
+ *
+ * The upper bound is what a verifier accepts by default: it rejects a list whose
+ * `validFrom` is more than 24 hours old, so a longer lifetime would only produce
+ * lists that those verifiers refuse.
+ */
+function listLifetimeOption(args: ParsedArgs): number {
+  const raw = optionalOption(args, 'list-lifetime');
+  if (raw === undefined) return DEFAULT_STATUS_LIST_LIFETIME_MS;
+
+  const match = /^([1-9]\d{0,3})([mh])$/.exec(raw);
+  if (match === null) {
+    throw new CliError(`Invalid --list-lifetime "${raw}"`, {
+      hint: 'Use a whole number of minutes or hours, such as 90m or 6h.',
+    });
+  }
+  const lifetimeMs = Number(match[1]) * (match[2] === 'h' ? 60 * 60 * 1000 : 60 * 1000);
+  if (lifetimeMs < STATUS_LIST_TTL_MS || lifetimeMs > DEFAULT_MAX_STATUS_LIST_AGE_MS) {
+    throw new CliError(`--list-lifetime "${raw}" is outside the range a status list can use`, {
+      hint:
+        'Use between 5 minutes, the list cache lifetime, and 24 hours, because verifiers reject ' +
+        'a list older than 24 hours by default.',
+    });
+  }
+  return lifetimeMs;
+}
 
 /**
  * Read `--list-id`, which becomes a path component under `export/` and a URL
@@ -83,9 +123,11 @@ async function publishStatusList(
   store: Store,
   meta: DidMeta,
   listId: string,
+  lifetimeMs: number,
   bitstring: Bitstring,
 ): Promise<StatusListCredential> {
   const fragment = requireIssuanceKey(meta);
+  const now = Date.now();
   const credential = await buildStatusListCredential({
     issuer: meta.did,
     statusListCredentialUrl: statusListUrlFor(meta, listId),
@@ -93,9 +135,9 @@ async function publishStatusList(
     provider: store.keyProvider(meta.scid),
     keyLabel: meta.keyLabels[fragment] ?? fragment,
     verificationMethod: `${meta.did}#${fragment}`,
-    validFrom: new Date().toISOString(),
-    validUntil: new Date(Date.now() + STATUS_LIST_LIFETIME_MS).toISOString(),
-    ttl: 300_000,
+    validFrom: new Date(now).toISOString(),
+    validUntil: new Date(now + lifetimeMs).toISOString(),
+    ttl: STATUS_LIST_TTL_MS,
   });
   store.writeExportArtifact(meta.scid, join('status-lists', listId), credential);
   return credential;
@@ -155,6 +197,7 @@ async function issueAndRecord(
   store: Store,
   meta: DidMeta,
   listId: string,
+  lifetimeMs: number,
   subject: string,
   out: Output,
   mint: (credentialStatus: BitstringStatusListEntry) => Promise<VerifiableCredential>,
@@ -172,7 +215,7 @@ async function issueAndRecord(
   const index = allocateIndex(bitstring, (candidate) => taken.has(candidate));
 
   const credential = await mint(statusEntryFor(statusListUrlFor(meta, listId), index));
-  const statusList = await publishStatusList(store, meta, listId, bitstring);
+  const statusList = await publishStatusList(store, meta, listId, lifetimeMs, bitstring);
 
   // The issuance index stays private, deliberately. It maps credential ids to
   // status-list positions and subjects, which is exactly the correlation the
@@ -203,9 +246,10 @@ export async function cmdIssue(args: ParsedArgs, store: Store, out: Output): Pro
   const gleifFile = optionalOption(args, 'gleif-file');
   const subject = requireOption(args, 'subject', 'The recipient did:webvh');
   const listId = listIdOption(args);
+  const lifetimeMs = listLifetimeOption(args);
   const validUntil = optionalOption(args, 'valid-until');
 
-  await issueAndRecord(store, meta, listId, subject, out, (credentialStatus) =>
+  await issueAndRecord(store, meta, listId, lifetimeMs, subject, out, (credentialStatus) =>
     issueCredential({
       type: new OtlLeiCredentialType(),
       input: {
@@ -257,6 +301,7 @@ export async function cmdIssueHosting(args: ParsedArgs, store: Store, out: Outpu
   // person. It is a label, never an identifier — the DID is the identifier.
   const commonName = requireOption(args, 'common-name', 'The name the participant is known by');
   const listId = listIdOption(args);
+  const lifetimeMs = listLifetimeOption(args);
   const validUntil = optionalOption(args, 'valid-until');
 
   // Comma-separated rather than a repeated flag: ParsedArgs.options is a flat
@@ -268,7 +313,7 @@ export async function cmdIssueHosting(args: ParsedArgs, store: Store, out: Outpu
     .map((w) => w.trim())
     .filter((w) => w.length > 0);
 
-  await issueAndRecord(store, meta, listId, subject, out, (credentialStatus) =>
+  await issueAndRecord(store, meta, listId, lifetimeMs, subject, out, (credentialStatus) =>
     issueCredential({
       type: new OtlHostingCredentialType(),
       input: { commonName, ...(watchers === undefined ? {} : { watchers }) },
@@ -329,6 +374,7 @@ export async function cmdRefreshStatus(args: ParsedArgs, store: Store, out: Outp
   const meta = store.resolveMeta(optionalOption(args, 'did'));
   requireIssuanceKey(meta);
   const listId = listIdOption(args);
+  const lifetimeMs = listLifetimeOption(args);
 
   if (!existsSync(statusListPath(store, meta, listId))) {
     throw new CliError(`${meta.did} has published no status list ${listId}`, {
@@ -336,7 +382,13 @@ export async function cmdRefreshStatus(args: ParsedArgs, store: Store, out: Outp
     });
   }
 
-  const statusList = await publishStatusList(store, meta, listId, loadStatusList(store, meta, listId));
+  const statusList = await publishStatusList(
+    store,
+    meta,
+    listId,
+    lifetimeMs,
+    loadStatusList(store, meta, listId),
+  );
   if (out.json) {
     out.data(statusList);
   } else {
@@ -349,6 +401,7 @@ export async function cmdRefreshStatus(args: ParsedArgs, store: Store, out: Outp
 export async function cmdRevoke(args: ParsedArgs, store: Store, out: Output): Promise<void> {
   const meta = store.resolveMeta(optionalOption(args, 'did'));
   requireIssuanceKey(meta);
+  const lifetimeMs = listLifetimeOption(args);
 
   const credentialId = requireOption(args, 'credential', 'The credential id, e.g. urn:uuid:...');
   const issued = readIssued(store, meta);
@@ -363,7 +416,7 @@ export async function cmdRevoke(args: ParsedArgs, store: Store, out: Output): Pr
   const bitstring = loadStatusList(store, meta, record.listId);
   const alreadyRevoked = bitstring.get(record.index);
   bitstring.set(record.index, true); // idempotent by construction
-  const statusList = await publishStatusList(store, meta, record.listId, bitstring);
+  const statusList = await publishStatusList(store, meta, record.listId, lifetimeMs, bitstring);
 
   if (out.json) {
     out.data({ credentialId, index: record.index, alreadyRevoked, statusList });
