@@ -18,6 +18,7 @@ import { KeyAlreadyExistsError, type Curve, type KeyInfo } from '@open-transacti
 import { flag, optionalOption, requireOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
+import { readFileOrFail } from '../read-file.ts';
 import type { DidMeta, Store } from '../store.ts';
 
 const MANAGEMENT_LABEL = (n: number) => `did-management-${n}`;
@@ -209,10 +210,10 @@ export async function didAddService(args: ParsedArgs, store: Store, out: Output)
     throw new CliError('Provide the service entry with --file <path> or --service <json>');
   }
 
+  const source = inline ?? readFileOrFail('--file', requireOption(args, 'file')).toString('utf8');
   let service: ServiceEntry;
   try {
-    const { readFileSync } = await import('node:fs');
-    service = JSON.parse(inline ?? readFileSync(requireOption(args, 'file'), 'utf8')) as ServiceEntry;
+    service = JSON.parse(source) as ServiceEntry;
   } catch (cause) {
     throw new CliError('Service entry is not valid JSON', { cause });
   }
