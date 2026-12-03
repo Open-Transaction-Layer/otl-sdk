@@ -7,6 +7,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { optionalOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
+import { readFileOrFail } from '../read-file.ts';
 import type { Store } from '../store.ts';
 
 /** Media types by extension; anything else in the export tree is JSON. */
@@ -78,7 +79,11 @@ export async function cmdServe(args: ParsedArgs, store: Store, out: Output): Pro
     });
   }
 
-  const { readFileSync } = await import('node:fs');
+  // Read both files before anything else so an unreadable path is reported as
+  // an operator error rather than escaping as a raw filesystem exception.
+  const cert = readFileOrFail('--cert', certPath);
+  const key = readFileOrFail('--key', keyPath);
+
   const { createServer: createTlsServer } = await import('node:https');
 
   const handler = (request: { url?: string }, response: import('node:http').ServerResponse) => {
@@ -111,10 +116,7 @@ export async function cmdServe(args: ParsedArgs, store: Store, out: Output): Pro
     createReadStream(target).pipe(response);
   };
 
-  const server = createTlsServer(
-    { cert: readFileSync(certPath), key: readFileSync(keyPath) },
-    handler as never,
-  );
+  const server = createTlsServer({ cert, key }, handler as never);
 
   await new Promise<void>((resolvePromise) =>
     server.listen(port, () => {
