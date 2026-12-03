@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "npm run sync-legal && tsc --build tsconfig.build.json",
-    "check": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm test",
+    "check": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm run test:coverage",
     "clean": "tsc --build tsconfig.build.json --clean",
     "docs": "typedoc",
     "format": "prettier --write \"**/*.{ts,mjs,js}\"",
@@ -21,6 +21,7 @@
     "lint:fix": "eslint . --fix",
     "sync-legal": "node scripts/sync-legal-files.mjs",
     "test": "node --experimental-strip-types --conditions=otl-source --test packages/*/test/*.test.ts",
+    "test:coverage": "mkdir -p coverage && node --experimental-strip-types --conditions=otl-source --test --experimental-test-coverage --test-coverage-include=\"packages/*/src/**/*.ts\" --test-coverage-lines=99 --test-coverage-branches=97 --test-coverage-functions=99 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info packages/*/test/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "version": "changeset version && npm install --package-lock-only"
   },
@@ -28,12 +29,12 @@
     "@changesets/changelog-github": "1.0.1",
     "@changesets/cli": "3.0.3",
     "@eslint/js": "10.0.1",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "eslint": "10.15.0",
     "globals": "17.14.0",
     "prettier": "3.10.1",
     "typedoc": "0.28.20",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.73.0"
+    "typescript-eslint": "8.74.0"
   }
 }
