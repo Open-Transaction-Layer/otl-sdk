@@ -1,5 +1,13 @@
 # @open-transaction-layer/credentials
 
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @open-transaction-layer/core@0.2.1
+  - @open-transaction-layer/keys@0.2.1
+
 ## 0.2.0
 
 ### Minor Changes
