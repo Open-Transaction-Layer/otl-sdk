@@ -11,8 +11,8 @@
  * disagreement between implementations, and every log in it was signed by
  * another implementation's code. Among the rules it pins are that a
  * deactivation entry may carry `updateKeys: []`, that a portable DID may move
- * domain while keeping its SCID, and that a log declaring a witness
- * requirement is refused as unverifiable rather than accepted.
+ * domain while keeping its SCID, and that a witnessed entry is valid only
+ * when enough of its governing witnesses approved it.
  *
  * Run in base did:webvh mode: OTL's own stricter rules (permanent
  * pre-rotation) would reject perfectly valid did:webvh logs, and this suite
@@ -56,9 +56,13 @@ function loadScenarios(): Scenario[] {
 const scenarios = loadScenarios();
 
 async function check(scenario: string, impl: string) {
-  const log = readFileSync(join(VECTORS, scenario, impl, 'did.jsonl'), 'utf8');
+  const dir = join(VECTORS, scenario, impl);
+  const log = readFileSync(join(dir, 'did.jsonl'), 'utf8');
+  // The published witness file, or [] as a resolver sees a 404.
+  const witnessFile = join(dir, 'did-witness.json');
+  const witnessProofs: unknown = existsSync(witnessFile) ? JSON.parse(readFileSync(witnessFile, 'utf8')) : [];
   // Base did:webvh mode — see the module comment.
-  return validateDidLog(parseDidLog(log), { requirePreRotation: false });
+  return validateDidLog(parseDidLog(log), { requirePreRotation: false, witnessProofs });
 }
 
 describe('conformance vectors - the corpus is actually present', () => {
@@ -89,10 +93,9 @@ describe('conformance vectors - positive scenarios validate', () => {
       it(`${scenario.name} / ${impl}`, async () => {
         const result = await check(scenario.name, impl);
 
-        // Witnessed logs are refused deliberately: we do not verify witness
-        // thresholds, and accepting them would fail open. The refusal must be
-        // declared as unverifiable rather than presented as invalid.
-        if (result.unverifiable) {
+        // Only genuinely unsupported features may be refused as unverifiable.
+        // Witnesses are verified, so a witnessed log must validate outright.
+        if (result.unverifiable && !scenario.name.startsWith('witness')) {
           assert.ok(
             result.issues.every((i) => i.unsupported),
             'an unverifiable result must carry only unsupported-feature issues',
@@ -120,6 +123,16 @@ describe('conformance vectors - negative scenarios are rejected', () => {
           false,
           `a log the suite marks invalid was accepted — ${scenario.name} is testing a rule we do not enforce`,
         );
+        // Witness negatives must be refused for a witness reason, not as an
+        // unsupported feature, or the rule they test is not actually checked.
+        if (scenario.name.includes('witness')) {
+          assert.ok(!result.unverifiable, `${scenario.name} was refused as unsupported, not as invalid`);
+          assert.ok(
+            result.issues.some((i) => /witness/i.test(i.message)),
+            `${scenario.name} was refused for another reason: ` +
+              result.issues.map((i) => i.message).join('; '),
+          );
+        }
       });
     }
   }
