@@ -665,3 +665,50 @@ describe('CLI - status list refresh', () => {
     assert.equal(after.credentialSubject.encodedList, before.credentialSubject.encodedList);
   });
 });
+
+describe('CLI - status list lifetime', () => {
+  const lifetimeOf = (list: { validFrom: string; validUntil: string }) =>
+    Date.parse(list.validUntil) - Date.parse(list.validFrom);
+
+  async function homeWithList(): Promise<string> {
+    const home = freshHome();
+    await otl(home, 'did', 'create', '--domain', 'hosting.example.org', '--json');
+    await otl(home, 'credential', 'add-issuance-key', '--json');
+    await otl(
+      home,
+      'credential',
+      'issue-hosting',
+      '--subject',
+      'did:webvh:QmTestScidForHostedParticipant0001:vasp.example.com',
+      '--common-name',
+      'Example VASP',
+      '--json',
+    );
+    return home;
+  }
+
+  it('keeps a lifetime of 1 hour unless told otherwise', async () => {
+    const home = await homeWithList();
+    const list = json<{ validFrom: string; validUntil: string }>(
+      await otl(home, 'credential', 'refresh-status', '--json'),
+    );
+    assert.equal(lifetimeOf(list), 60 * 60 * 1000);
+  });
+
+  it('signs a list for the lifetime it is given', async () => {
+    const home = await homeWithList();
+    const list = json<{ validFrom: string; validUntil: string }>(
+      await otl(home, 'credential', 'refresh-status', '--list-lifetime', '6h', '--json'),
+    );
+    assert.equal(lifetimeOf(list), 6 * 60 * 60 * 1000);
+  });
+
+  it('refuses a lifetime outside 5 minutes to 24 hours', async () => {
+    const home = await homeWithList();
+    for (const value of ['4m', '25h', '1441m', '0h', '1.5h', '2d', 'abc']) {
+      const result = await otl(home, 'credential', 'refresh-status', '--list-lifetime', value);
+      assert.equal(result.code, 1, `${value} should be refused`);
+      assert.match(result.stderr, /--list-lifetime/);
+    }
+  });
+});

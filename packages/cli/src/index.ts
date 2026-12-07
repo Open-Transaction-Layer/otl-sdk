@@ -96,13 +96,13 @@ Counterparties
 Credentials (issuer)
   credential add-issuance-key [--label <fragment>]
   credential issue --lei <code> --subject <did> [--list-id <id>] [--valid-until <iso>]
-                                   [--gleif-file <path>]
+                                   [--gleif-file <path>] [--list-lifetime <5m-24h>]
   credential issue-hosting --subject <did> --common-name <name> [--watchers <url,url>]
-                                   [--list-id <id>] [--valid-until <iso>]
+                                   [--list-id <id>] [--valid-until <iso>] [--list-lifetime <5m-24h>]
   credential status-list [--list-id <id>]
-  credential revoke --credential <id>
-  credential refresh-status [--list-id <id>]
-                                   re-sign a status list before it expires (1 hour)
+  credential revoke --credential <id> [--list-lifetime <5m-24h>]
+  credential refresh-status [--list-id <id>] [--list-lifetime <5m-24h>]
+                                   re-sign a status list before it expires (1 hour by default)
 
 Credentials (subject)
   credential add --file <path>     store a credential issued to you
