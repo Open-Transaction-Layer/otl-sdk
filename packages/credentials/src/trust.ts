@@ -97,8 +97,22 @@ export class TrustPerimeter {
     return this.#denied.has(did);
   }
 
+  /** Stop allowing a counterparty. It does not deny it. */
+  disallowCounterparty(did: string): this {
+    this.#allowed.delete(did);
+    return this;
+  }
+
   isExplicitlyAllowed(did: string): boolean {
     return this.#allowed.has(did);
+  }
+
+  allowedCounterparties(): string[] {
+    return [...this.#allowed].sort();
+  }
+
+  deniedCounterparties(): string[] {
+    return [...this.#denied].sort();
   }
 
   issuers(): TrustedIssuer[] {
@@ -115,8 +129,8 @@ export class TrustPerimeter {
   toJSON(): TrustPerimeterData {
     return {
       issuers: this.issuers(),
-      allowedCounterparties: [...this.#allowed].sort(),
-      deniedCounterparties: [...this.#denied].sort(),
+      allowedCounterparties: this.allowedCounterparties(),
+      deniedCounterparties: this.deniedCounterparties(),
     };
   }
 
