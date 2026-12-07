@@ -6,12 +6,12 @@
  * publishing them as a Verifiable Presentation at `/.well-known/whois.vp`.
  */
 
-import { readFileSync } from 'node:fs';
 import { createProof } from '@open-transaction-layer/core';
 import { defaultRegistry } from '@open-transaction-layer/credentials';
 import { flag, optionalOption, requireOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
+import { readFileOrFail } from '../read-file.ts';
 import type { Store } from '../store.ts';
 
 /**
@@ -31,9 +31,10 @@ export async function cmdCredentialAdd(args: ParsedArgs, store: Store, out: Outp
   const meta = store.resolveMeta(optionalOption(args, 'did'));
   const file = requireOption(args, 'file', 'Path to the credential JSON');
 
+  const text = readFileOrFail('--file', file).toString('utf8');
   let credential: { id?: string; type?: unknown; credentialSubject?: { id?: string } };
   try {
-    credential = JSON.parse(readFileSync(file, 'utf8')) as typeof credential;
+    credential = JSON.parse(text) as typeof credential;
   } catch (cause) {
     throw new CliError(`${file} is not valid JSON`, { cause });
   }
