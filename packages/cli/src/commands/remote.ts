@@ -33,6 +33,10 @@ export const fetchOptionsFrom = (args: ParsedArgs) => {
   };
 };
 
+/** The DID from the command position, else the first positional argument (after a flag), else `--did`. */
+const didArgument = (args: ParsedArgs, commandIndex: number): string =>
+  args.command[commandIndex] ?? args.positional[0] ?? requireOption(args, 'did');
+
 /**
  * Fetch a DID document with no validation whatsoever.
  *
@@ -40,7 +44,7 @@ export const fetchOptionsFrom = (args: ParsedArgs) => {
  * served, and proves nothing. The warning is not suppressible.
  */
 export async function cmdResolve(args: ParsedArgs, _store: Store, out: Output): Promise<void> {
-  const did = args.command[1] ?? requireOption(args, 'did');
+  const did = didArgument(args, 1);
   // Warned before the fetch, so the caveat still reaches the operator when the
   // fetch fails -- which is exactly when it matters most.
   out.warn('NOTE: resolve performs no validation. Use `otl validate` before trusting this document.');
@@ -49,7 +53,7 @@ export async function cmdResolve(args: ParsedArgs, _store: Store, out: Output): 
 
 /** Fetch the version log and verify it to genesis. */
 export async function cmdValidate(args: ParsedArgs, _store: Store, out: Output): Promise<void> {
-  const did = args.command[1] ?? requireOption(args, 'did');
+  const did = didArgument(args, 1);
   const result = await validateDid(did, fetchOptionsFrom(args));
 
   if (out.json) {
@@ -77,11 +81,11 @@ export async function cmdValidate(args: ParsedArgs, _store: Store, out: Output):
  * Fetch and validate every credential a participant publishes (spec 4.4, 5.3).
  */
 export async function cmdCredentialFetch(args: ParsedArgs, store: Store, out: Output): Promise<void> {
-  const did = args.command[2] ?? requireOption(args, 'did');
+  const did = didArgument(args, 2);
   const fetchOptions = fetchOptionsFrom(args);
   const perimeter = store.trustPerimeter();
 
-  if (perimeter.issuers().length === 0) {
+  if (perimeter.issuers().length === 0 && perimeter.allowedCounterparties().length === 0) {
     out.warn(
       'WARNING: your trust perimeter is empty, so every credential will be rejected.\n' +
         '  There is no protocol-defined root of trust (spec 4.6) — add issuers you have chosen to trust:\n' +
@@ -161,6 +165,34 @@ export async function cmdTrustRemove(args: ParsedArgs, store: Store, out: Output
   out.json ? out.data(perimeter.toJSON()) : out.success(`Removed ${did}`);
 }
 
+export async function cmdTrustAllow(args: ParsedArgs, store: Store, out: Output): Promise<void> {
+  const did = requireOption(args, 'did');
+
+  const perimeter = store.trustPerimeter();
+  perimeter.allowCounterparty(did);
+  store.saveTrustPerimeter(perimeter);
+
+  if (out.json) {
+    out.data(perimeter.toJSON());
+    return;
+  }
+  out.success(`Allowing ${did} whoever vouches for it`);
+  out.warn(
+    '  Credentials about this DID are now accepted from any issuer whose proof verifies.\n' +
+      '  Use `otl trust unallow` to undo this.',
+  );
+}
+
+export async function cmdTrustUnallow(args: ParsedArgs, store: Store, out: Output): Promise<void> {
+  const did = requireOption(args, 'did');
+
+  const perimeter = store.trustPerimeter();
+  perimeter.disallowCounterparty(did);
+  store.saveTrustPerimeter(perimeter);
+
+  out.json ? out.data(perimeter.toJSON()) : out.success(`No longer allowing ${did}`);
+}
+
 export async function cmdTrustList(_args: ParsedArgs, store: Store, out: Output): Promise<void> {
   const perimeter = store.trustPerimeter();
   if (out.json) {
@@ -168,7 +200,9 @@ export async function cmdTrustList(_args: ParsedArgs, store: Store, out: Output)
     return;
   }
   const issuers = perimeter.issuers();
-  if (issuers.length === 0) {
+  const allowed = perimeter.allowedCounterparties();
+  const denied = perimeter.deniedCounterparties();
+  if (issuers.length === 0 && allowed.length === 0 && denied.length === 0) {
     out.print('Trust perimeter is empty. Nothing is trusted by default (spec 4.6).');
     return;
   }
@@ -177,4 +211,6 @@ export async function cmdTrustList(_args: ParsedArgs, store: Store, out: Output)
     out.print(`  types: ${issuer.credentialTypes.join(', ')}`);
     if (issuer.note !== undefined && issuer.note !== '') out.print(`  note:  ${issuer.note}`);
   }
+  for (const did of allowed) out.print(`${did}\n  allowed whoever vouches for it`);
+  for (const did of denied) out.print(`${did}\n  denied`);
 }

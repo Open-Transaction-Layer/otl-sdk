@@ -20,8 +20,10 @@ import {
   cmdCredentialFetch,
   cmdResolve,
   cmdTrustAdd,
+  cmdTrustAllow,
   cmdTrustList,
   cmdTrustRemove,
+  cmdTrustUnallow,
   cmdValidate,
 } from './commands/remote.ts';
 import { cmdDecrypt, cmdEncrypt, cmdSign, cmdVerify } from './commands/crypto.ts';
@@ -68,6 +70,8 @@ const COMMANDS: Record<string, Handler> = {
   'whois publish': cmdWhoisPublish,
   'trust add': cmdTrustAdd,
   'trust remove': cmdTrustRemove,
+  'trust allow': cmdTrustAllow,
+  'trust unallow': cmdTrustUnallow,
   'trust list': cmdTrustList,
   export: cmdExport,
   serve: cmdServe,
@@ -109,6 +113,8 @@ Credentials (subject)
 Trust perimeter (spec 6.1 — nothing is trusted by default)
   trust add --did <did> [--type <types>] [--note <text>]
   trust remove --did <did> [--type <types>]
+  trust allow --did <did>          accept credentials about this DID from any issuer
+  trust unallow --did <did>
   trust list
 
 Cryptography

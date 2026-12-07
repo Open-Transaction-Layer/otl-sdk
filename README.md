@@ -194,14 +194,6 @@ The ones that affect use:
   types but no envelope, so two conformant implementations cannot interoperate.
   We implement JWE Compact with ECDH-ES + A256GCM. Note it is confidential but
   **not sender-authenticated**.
-- **The JSON-LD context is not published at its URL.** `@open-transaction-layer/credentials`
-  ships it and resolves it from disk, which is what makes expansion work, but
-  `https://www.otl.network/contexts/identity/v1` does not resolve. A verifier that
-  does not use the bundled loader will therefore drop every term the context
-  defines, and because `eddsa-jcs-2022` canonicalizes the raw JSON the
-  signature will still verify, so that failure is silent. The URL is hashed
-  into the proof configuration and therefore covered by the signature, so this
-  cannot be retrofitted to credentials already issued.
 
 ## Software bill of materials
 
