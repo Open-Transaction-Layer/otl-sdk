@@ -206,8 +206,9 @@ export const resolveAssertionKey =
 
 /** Locate a service endpoint by fragment (spec 3, 4.4). */
 export function serviceEndpointOf(document: DidDocument, fragment: string): string | undefined {
-  const wanted = `${document.id}${fragment.startsWith('#') ? '' : '#'}${fragment}`;
-  const service = (document.service ?? []).find((s) => s.id === wanted);
+  const relative = fragment.startsWith('#') ? fragment : `#${fragment}`;
+  const absolute = `${document.id}${relative}`;
+  const service = (document.service ?? []).find((s) => s.id === absolute || s.id === relative);
   const endpoint = service?.serviceEndpoint;
   return typeof endpoint === 'string' ? endpoint : undefined;
 }

@@ -12,7 +12,7 @@ import { InMemoryKeyProvider } from '@open-transaction-layer/keys-dev';
 export const DOMAIN = 'lou.example.org';
 export const LOG_URL = `https://${DOMAIN}/.well-known/did.jsonl`;
 export const DOCUMENT_URL = `https://${DOMAIN}/.well-known/did.json`;
-export const WHOIS_URL = `https://${DOMAIN}/.well-known/whois.vp`;
+export const WHOIS_URL = `https://${DOMAIN}/whois.vp`;
 
 /** A fetch that serves a fixed map of URLs, and answers 404 for the rest. */
 export function serveMap(routes: Record<string, string>): typeof globalThis.fetch {
@@ -28,7 +28,7 @@ export function serveMap(routes: Record<string, string>): typeof globalThis.fetc
  * Key labels follow the chain: `k0` manages, `k1` is committed in genesis, `k2`
  * signs the second entry and commits `k3`.
  */
-export async function publishParticipant() {
+export async function publishParticipant(whoisEndpoint = WHOIS_URL) {
   const provider = new InMemoryKeyProvider();
   for (const label of ['k0', 'k1', 'k2', 'k3']) await provider.generateKey(label, 'Ed25519');
   const issuance = await provider.generateKey('issuance', 'Ed25519');
@@ -55,7 +55,7 @@ export async function publishParticipant() {
     signingKeyLabel: 'k1',
     nextKeyLabel: 'k2',
     versionTime: '2026-02-01T00:00:00Z',
-    service: { id: '#whois', type: 'OtlWhois', serviceEndpoint: WHOIS_URL },
+    service: { id: '#whois', type: 'LinkedVerifiablePresentation', serviceEndpoint: whoisEndpoint },
   });
 
   const entries: DidLogEntry[] = [created.entry, withWhois];

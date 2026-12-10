@@ -200,8 +200,9 @@ export class Store {
     if (current) writeJson(join(wellKnown, 'did.json'), current.state, 0o644);
   }
 
+  /** Write an artifact at a path relative to the export root. */
   writeExportArtifact(scid: string, relativePath: string, value: unknown): string {
-    const path = join(this.exportDir(scid), '.well-known', relativePath);
+    const path = join(this.exportDir(scid), relativePath);
     writeJson(path, value, 0o644);
     return path;
   }

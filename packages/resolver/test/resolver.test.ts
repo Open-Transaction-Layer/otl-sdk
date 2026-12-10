@@ -69,7 +69,7 @@ describe('DID to URL (spec 2.3)', () => {
   it('strips the SCID and uses .well-known for a bare domain', () => {
     assert.equal(didLogUrl(DID), 'https://vasp.example.com/.well-known/did.jsonl');
     assert.equal(didDocumentUrl(DID), 'https://vasp.example.com/.well-known/did.json');
-    assert.equal(whoisUrl(DID), 'https://vasp.example.com/.well-known/whois.vp');
+    assert.equal(whoisUrl(DID), 'https://vasp.example.com/whois.vp');
     assert.equal(statusListUrl(DID), 'https://vasp.example.com/.well-known/status-lists/1');
   });
 
@@ -360,7 +360,7 @@ async function publishParticipant(domain = 'lou.example.org') {
     service: {
       id: '#whois',
       type: 'OtlWhois',
-      serviceEndpoint: `https://${domain}/.well-known/whois.vp`,
+      serviceEndpoint: `https://${domain}/whois.vp`,
     },
   });
 
@@ -772,7 +772,7 @@ describe('whois and the full chain (spec 4.4, 5.3)', () => {
       ...lou.routes,
       ...hostingProvider.routes,
       'https://vasp.example.com/.well-known/did.jsonl': JSON.stringify(vaspDid.entry),
-      'https://vasp.example.com/.well-known/whois.vp': JSON.stringify(presentation),
+      'https://vasp.example.com/whois.vp': JSON.stringify(presentation),
       [statusListUrlValue]: JSON.stringify(statusList),
       [hostingStatusUrl]: JSON.stringify(hostingStatusList),
     };
@@ -975,10 +975,10 @@ describe('whois and the full chain (spec 4.4, 5.3)', () => {
   it('rejects a presentation whose holder does not match the DID', async () => {
     const { routes, vaspDid } = await publishEverything();
     const forged = {
-      ...(JSON.parse(routes['https://vasp.example.com/.well-known/whois.vp']!) as Record<string, unknown>),
+      ...(JSON.parse(routes['https://vasp.example.com/whois.vp']!) as Record<string, unknown>),
       holder: 'did:webvh:QmX:attacker.example',
     };
-    const tampered = { ...routes, 'https://vasp.example.com/.well-known/whois.vp': JSON.stringify(forged) };
+    const tampered = { ...routes, 'https://vasp.example.com/whois.vp': JSON.stringify(forged) };
 
     await assert.rejects(
       () =>
