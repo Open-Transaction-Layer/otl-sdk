@@ -1,5 +1,15 @@
 # @open-transaction-layer/resolver
 
+## 0.3.0
+
+### Patch Changes
+
+- [#51](https://github.com/Open-Transaction-Layer/otl-sdk/pull/51) [`cef6cdf`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/cef6cdf0d1f41efe5f07c3eaf05763e294de0a40) Thanks [@otl-flaufenberg](https://github.com/otl-flaufenberg)! - Publish and resolve the implicit did:webvh WHOIS presentation at `/whois.vp` instead of `/.well-known/whois.vp` for hostname-only DIDs. Path-based DIDs still use `<did-path>/whois.vp`. Explicit service IDs in either form, `#whois` or `<did>#whois`, override the default. Republish existing presentations at the new location and update or remove any service entry that still points to the old location.
+- Updated dependencies [[`fda4b36`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/fda4b36c51a8717efff589d8bbc395ea68720269)]:
+  - @open-transaction-layer/credentials@0.3.0
+  - @open-transaction-layer/core@0.3.0
+  - @open-transaction-layer/keys@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

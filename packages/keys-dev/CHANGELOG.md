@@ -1,5 +1,12 @@
 # @open-transaction-layer/keys-dev
 
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @open-transaction-layer/keys@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
