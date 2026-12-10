@@ -1,5 +1,34 @@
 # @open-transaction-layer/cli
 
+## 0.3.0
+
+### Minor Changes
+
+- [#36](https://github.com/Open-Transaction-Layer/otl-sdk/pull/36) [`598ddd7`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/598ddd7e885fac5ba0f8e4ccd849199c9a32785b) Thanks [@mfoyle-otl](https://github.com/mfoyle-otl)! - The command line now takes `--list-lifetime` on `credential issue`, `credential issue-hosting`, `credential revoke` and `credential refresh-status`, so an issuer can sign status lists for between 5 minutes and 24 hours instead of always 1 hour. The default stays at 1 hour because the lifetime is how long a copy of the list taken before a revocation can be replayed, and the 24 hour limit is the age at which a verifier rejects a list by default.
+
+- [#35](https://github.com/Open-Transaction-Layer/otl-sdk/pull/35) [`fda4b36`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/fda4b36c51a8717efff589d8bbc395ea68720269) Thanks [@mfoyle-otl](https://github.com/mfoyle-otl)! - Verification now honours the counterparty allow list that spec §6.1 describes. A credential whose subject is on the list is accepted without its issuer being trusted, but only when the caller passes that subject as `expectedSubject` to show it was the party presenting the credential, which `verifyWhois` does, so a stranger cannot use an allowed DID to steer requests at an issuer of their choosing. Its proof, validity window, revocation status and the deny list are all still checked, and a DID on both lists is treated as denied. `TrustPerimeter` gains `disallowCounterparty`, `allowedCounterparties` and `deniedCounterparties`, and the command line gains `otl trust allow` and `otl trust unallow`, with `otl trust list` now showing the allowed and denied DIDs. Previously the list could be stored but nothing consulted it.
+
+### Patch Changes
+
+- [#40](https://github.com/Open-Transaction-Layer/otl-sdk/pull/40) [`1879806`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/1879806b10bd889f9a38a6ff14f91dbc49b8d420) Thanks [@mfoyle-otl](https://github.com/mfoyle-otl)! - An option that takes a value now fails with an error when it is given without one, instead of being treated as absent. `trust remove --did <did> --type` with no types used to remove the whole issuer, and `--timeout` with no value used to use the default.
+
+- [#51](https://github.com/Open-Transaction-Layer/otl-sdk/pull/51) [`cef6cdf`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/cef6cdf0d1f41efe5f07c3eaf05763e294de0a40) Thanks [@otl-flaufenberg](https://github.com/otl-flaufenberg)! - Publish and resolve the implicit did:webvh WHOIS presentation at `/whois.vp` instead of `/.well-known/whois.vp` for hostname-only DIDs. Path-based DIDs still use `<did-path>/whois.vp`. Explicit service IDs in either form, `#whois` or `<did>#whois`, override the default. Republish existing presentations at the new location and update or remove any service entry that still points to the old location.
+
+- [#39](https://github.com/Open-Transaction-Layer/otl-sdk/pull/39) [`0a5cc0d`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/0a5cc0ddb0415f210232095bfd14d8b56279619b) Thanks [@mfoyle-otl](https://github.com/mfoyle-otl)! - `otl resolve`, `otl validate` and `otl credential fetch` now accept the DID after a boolean flag such as `--json`, instead of failing with `Missing required option --did`.
+
+- [#37](https://github.com/Open-Transaction-Layer/otl-sdk/pull/37) [`b3c7256`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/b3c7256f0e61285ce264d8c9da0fa4d1cbb59863) Thanks [@mfoyle-otl](https://github.com/mfoyle-otl)! - `otl serve` now reports a `--cert` or `--key` file that cannot be read as an error naming the option, the path and the reason, instead of printing a stack trace.
+
+- [#38](https://github.com/Open-Transaction-Layer/otl-sdk/pull/38) [`971007c`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/971007c8b42cb9e7a4f1fde81afc5761ccaa3807) Thanks [@mfoyle-otl](https://github.com/mfoyle-otl)! - `otl did add-service --file` and `otl credential add --file` now report a file that cannot be read as such, naming the path and the reason, instead of saying it is not valid JSON.
+
+- [#42](https://github.com/Open-Transaction-Layer/otl-sdk/pull/42) [`b1bbb19`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/b1bbb190aa51e1483506b2702da5e1c66585e11b) Thanks [@mfoyle-otl](https://github.com/mfoyle-otl)! - `otl sign`, `verify`, `encrypt` and `decrypt` now report a `--file` that cannot be read as an error naming the path and the reason, instead of printing a stack trace.
+- Updated dependencies [[`cef6cdf`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/cef6cdf0d1f41efe5f07c3eaf05763e294de0a40), [`fda4b36`](https://github.com/Open-Transaction-Layer/otl-sdk/commit/fda4b36c51a8717efff589d8bbc395ea68720269)]:
+  - @open-transaction-layer/resolver@0.3.0
+  - @open-transaction-layer/credentials@0.3.0
+  - @open-transaction-layer/core@0.3.0
+  - @open-transaction-layer/jwe@0.3.0
+  - @open-transaction-layer/keys@0.3.0
+  - @open-transaction-layer/keys-dev@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
