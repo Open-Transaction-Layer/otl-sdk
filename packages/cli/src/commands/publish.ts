@@ -2,6 +2,7 @@
  * Publication: writing the tree an operator uploads, and serving it locally.
  */
 
+import { whoisUrl } from '@open-transaction-layer/resolver';
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { optionalOption, type ParsedArgs } from '../args.ts';
@@ -28,17 +29,19 @@ export async function cmdExport(args: ParsedArgs, store: Store, out: Output): Pr
     throw new CliError(`Refusing to report an export tree containing key material: ${leaked.join(', ')}`);
   }
 
+  const files = listFiles(dir);
   if (out.json) {
-    out.data({ did: meta.did, exportDir: dir, files: listFiles(dir) });
+    out.data({ did: meta.did, exportDir: dir, files });
     return;
   }
   out.success(`Export tree for ${meta.did}`);
   out.print(`  ${dir}`);
-  for (const file of listFiles(dir)) out.print(`    ${file}`);
+  for (const file of files) out.print(`    ${file}`);
   out.print('');
   out.print(`Upload the contents so that:`);
   out.print(`  https://${meta.domain}/.well-known/did.jsonl  serves did.jsonl`);
   out.print(`  https://${meta.domain}/.well-known/did.json   serves did.json`);
+  if (files.includes('whois.vp')) out.print(`  ${whoisUrl(meta.did)}  serves whois.vp`);
 }
 
 function listFiles(dir: string, prefix = ''): string[] {

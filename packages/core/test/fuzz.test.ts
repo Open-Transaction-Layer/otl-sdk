@@ -248,7 +248,7 @@ describe('fuzz - DID log parsing and validation', () => {
       signingKeyLabel: 'k1',
       nextKeyLabel: 'k2',
       versionTime: '2026-02-01T00:00:00Z',
-      service: { id: '#whois', type: 'OtlWhois', serviceEndpoint: `https://${DOMAIN}/.well-known/whois.vp` },
+      service: { id: '#whois', type: 'OtlWhois', serviceEndpoint: `https://${DOMAIN}/whois.vp` },
     });
     return [created.entry, second] as DidLogEntry[];
   }

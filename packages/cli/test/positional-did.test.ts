@@ -48,27 +48,27 @@ afterEach(() => {
  * Serve an export tree in place of the network. `--allow-private-addresses`
  * makes the resolver use the global `fetch` that this replaces.
  */
-function serve(wellKnown: string): void {
+function serve(exportDir: string): void {
   globalThis.fetch = ((input: string | URL) => {
-    const path = join(wellKnown, new URL(String(input)).pathname.replace(/^\/\.well-known\//, ''));
+    const path = join(exportDir, new URL(String(input)).pathname);
     return Promise.resolve(
       existsSync(path) ? new Response(readFileSync(path)) : new Response(null, { status: 404 }),
     );
   }) as typeof globalThis.fetch;
 }
 
-async function createParticipant(): Promise<{ root: string; did: string; wellKnown: string }> {
+async function createParticipant(): Promise<{ root: string; did: string; exportDir: string }> {
   const root = mkdtempSync(join(tmpdir(), 'otl-cli-positional-'));
   const created = await otl(root, 'did', 'create', '--domain', 'vasp.example.com', '--json');
   assert.equal(created.code, 0, created.stderr);
   const { did, exportDir } = JSON.parse(created.stdout) as { did: string; exportDir: string };
-  return { root, did, wellKnown: join(exportDir, '.well-known') };
+  return { root, did, exportDir };
 }
 
 describe('CLI - a DID given after a boolean flag', () => {
   it('validate finds it', async () => {
-    const { root, did, wellKnown } = await createParticipant();
-    serve(wellKnown);
+    const { root, did, exportDir } = await createParticipant();
+    serve(exportDir);
 
     const result = await otl(root, 'validate', '--json', did, '--allow-private-addresses');
 
@@ -77,8 +77,8 @@ describe('CLI - a DID given after a boolean flag', () => {
   });
 
   it('resolve finds it', async () => {
-    const { root, did, wellKnown } = await createParticipant();
-    serve(wellKnown);
+    const { root, did, exportDir } = await createParticipant();
+    serve(exportDir);
 
     const result = await otl(root, 'resolve', '--json', did, '--allow-private-addresses');
 
@@ -87,10 +87,10 @@ describe('CLI - a DID given after a boolean flag', () => {
   });
 
   it('credential fetch finds it', async () => {
-    const { root, did, wellKnown } = await createParticipant();
+    const { root, did, exportDir } = await createParticipant();
     const published = await otl(root, 'whois', 'publish', '--allow-empty', '--json');
     assert.equal(published.code, 0, published.stderr);
-    serve(wellKnown);
+    serve(exportDir);
 
     const result = await otl(root, 'credential', 'fetch', '--json', did, '--allow-private-addresses');
 
@@ -98,8 +98,8 @@ describe('CLI - a DID given after a boolean flag', () => {
   });
 
   it('still takes the DID from the command position and from --did', async () => {
-    const { root, did, wellKnown } = await createParticipant();
-    serve(wellKnown);
+    const { root, did, exportDir } = await createParticipant();
+    serve(exportDir);
 
     for (const argv of [
       ['validate', did, '--json', '--allow-private-addresses'],

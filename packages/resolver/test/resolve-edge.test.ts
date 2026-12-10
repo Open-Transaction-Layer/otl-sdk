@@ -242,15 +242,15 @@ describe('serviceEndpointOf (spec 3, 4.4)', () => {
       {
         id: `${did}#whois`,
         type: 'OtlWhois',
-        serviceEndpoint: 'https://lou.example.org/.well-known/whois.vp',
+        serviceEndpoint: 'https://lou.example.org/whois.vp',
       },
       { id: `${did}#structured`, type: 'Other', serviceEndpoint: { uri: 'https://x.example/' } },
     ],
   };
 
   it('finds an endpoint by fragment, with or without the leading #', () => {
-    assert.equal(serviceEndpointOf(document, '#whois'), 'https://lou.example.org/.well-known/whois.vp');
-    assert.equal(serviceEndpointOf(document, 'whois'), 'https://lou.example.org/.well-known/whois.vp');
+    assert.equal(serviceEndpointOf(document, '#whois'), 'https://lou.example.org/whois.vp');
+    assert.equal(serviceEndpointOf(document, 'whois'), 'https://lou.example.org/whois.vp');
   });
 
   it('returns undefined for an endpoint that is not a plain URL string', () => {

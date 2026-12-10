@@ -109,7 +109,7 @@ step "6. The VASP stores it and publishes a presentation"
 OTL_HOME=$VASP_HOME $OTL credential add --file "${WORK}/credential.json" 2>/dev/null | sed 's/^/   /'
 OTL_HOME=$VASP_HOME $OTL whois publish --json >/dev/null 2>&1
 OTL_HOME=$VASP_HOME $OTL export --json >/dev/null 2>&1
-note "published https://localhost:${VASP_PORT}/.well-known/whois.vp"
+note "published https://localhost:${VASP_PORT}/whois.vp"
 
 step "7. The counterparty fetches the credential — with an EMPTY trust perimeter"
 OTL_HOME=$PEER_HOME $OTL credential fetch "$VASP_DID" "$LOCAL" 2>&1 | sed 's/^/   /' || true

@@ -139,7 +139,7 @@ async function publishStatusList(
     validUntil: new Date(now + lifetimeMs).toISOString(),
     ttl: STATUS_LIST_TTL_MS,
   });
-  store.writeExportArtifact(meta.scid, join('status-lists', listId), credential);
+  store.writeExportArtifact(meta.scid, join('.well-known', 'status-lists', listId), credential);
   return credential;
 }
 

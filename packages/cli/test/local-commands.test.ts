@@ -447,7 +447,7 @@ describe('CLI in-process - did list and show', () => {
     const service = JSON.stringify({
       id: '#whois',
       type: 'OtlWhois',
-      serviceEndpoint: 'https://vasp.example.com/.well-known/whois.vp',
+      serviceEndpoint: 'https://vasp.example.com/whois.vp',
     });
     assert.equal((await otl(root, 'did', 'add-service', '--service', service)).code, 0);
 
@@ -676,7 +676,7 @@ describe('CLI in-process - did add-service', () => {
     const service = JSON.stringify({
       id: '#whois',
       type: 'OtlWhois',
-      serviceEndpoint: 'https://vasp.example.com/.well-known/whois.vp',
+      serviceEndpoint: 'https://vasp.example.com/whois.vp',
     });
     const result = await otl(root, 'did', 'add-service', '--service', service);
     assert.equal(result.code, 0, result.stderr);
