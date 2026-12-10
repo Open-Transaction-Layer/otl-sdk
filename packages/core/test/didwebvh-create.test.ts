@@ -322,22 +322,28 @@ describe('did:webvh - genesis document', () => {
     assert.deepEqual(created.entry.state.assertionMethod, [`${created.did}#vc-key`]);
   });
 
-  it('refuses a key listed under assertionMethod and another relationship (spec 3.2.1)', async () => {
+  it('publishes one verification method for a shared assertionMethod and authentication key', async () => {
     const provider = new InMemoryKeyProvider();
     await provider.generateKey('m', 'Ed25519');
     await provider.generateKey('p', 'Ed25519');
     const signing = await provider.generateKey('sig', 'Ed25519');
-    await assert.rejects(
-      createDid({
-        domain: DOMAIN,
-        provider,
-        managementKeyLabel: 'm',
-        preRotationKeyLabel: 'p',
-        versionTime: TIME,
-        keys: [keyFromKeyInfo('sig', signing, ['assertionMethod', 'authentication'])],
-      }),
-      /exclusively for credentials \(spec 3\.2\.1\)/,
+    const created = await createDid({
+      domain: DOMAIN,
+      provider,
+      managementKeyLabel: 'm',
+      preRotationKeyLabel: 'p',
+      versionTime: TIME,
+      keys: [keyFromKeyInfo('sig', signing, ['assertionMethod', 'authentication'])],
+    });
+
+    const keyId = `${created.did}#sig`;
+    const { verificationMethod, assertionMethod, authentication } = created.entry.state;
+    assert.deepEqual(
+      verificationMethod?.map((method) => method.id),
+      [keyId],
     );
+    assert.deepEqual(assertionMethod, [keyId]);
+    assert.deepEqual(authentication, [keyId]);
   });
 
   it('keeps the DID Management Key out of verificationMethod', async () => {

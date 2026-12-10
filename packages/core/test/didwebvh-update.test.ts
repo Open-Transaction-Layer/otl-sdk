@@ -5,7 +5,7 @@ import { InMemoryKeyProvider } from '@open-transaction-layer/keys-dev';
 import { InvalidDocumentError } from '../src/errors.ts';
 import { verifyProof } from '../src/proof.ts';
 import { createDid } from '../src/didwebvh/create.ts';
-import { buildDidDocument, keyFromKeyInfo } from '../src/didwebvh/document.ts';
+import { keyFromKeyInfo } from '../src/didwebvh/document.ts';
 import { deriveEntryHash, deriveKeyHash, parseVersionId } from '../src/didwebvh/hashing.ts';
 import {
   addKey,
@@ -289,41 +289,26 @@ describe('log evolution - addKey', () => {
     );
   });
 
-  it('refuses a new key listed under assertionMethod and another relationship (spec 3.2.1)', async () => {
+  it('adds a key under multiple compatible relationships and preserves them in later updates', async () => {
     const { provider, created } = await genesis();
-    const both = await provider.generateKey('both', 'Ed25519');
-
-    await assert.rejects(
-      addKey({
-        did: created.did,
-        previousEntry: created.entry,
-        provider,
-        signingKeyLabel: 'k1',
-        nextKeyLabel: 'k2',
-        versionTime: T2,
-        keys: [keyFromKeyInfo('both', both, ['assertionMethod', 'authentication'])],
-      }),
-      (error: unknown) =>
-        error instanceof InvalidDocumentError && /exclusively for credentials/.test(error.message),
-    );
-  });
-
-  it('still updates a document that lists a key under assertionMethod and authentication', async () => {
-    // Published before the 3.2.1 check existed: the rule applies to keys being
-    // added, so the document can still be repaired by later entries.
-    const { provider, created } = await genesis();
-    const legacy = await provider.generateKey('legacy', 'Ed25519');
-    const entry2 = await appendEntry({
+    const shared = await provider.generateKey('shared', 'P-256');
+    const keyId = `${created.did}#shared`;
+    const entry2 = await addKey({
+      did: created.did,
       previousEntry: created.entry,
       provider,
       signingKeyLabel: 'k1',
       nextKeyLabel: 'k2',
       versionTime: T2,
-      state: buildDidDocument({
-        did: created.did,
-        keys: [keyFromKeyInfo('legacy', legacy, ['assertionMethod', 'authentication'])],
-      }),
+      keys: [keyFromKeyInfo('shared', shared, ['assertionMethod', 'authentication', 'keyAgreement'])],
     });
+    assert.deepEqual(
+      entry2.state.verificationMethod?.map((method) => method.id),
+      [keyId],
+    );
+    assert.deepEqual(entry2.state.assertionMethod, [keyId]);
+    assert.deepEqual(entry2.state.authentication, [keyId]);
+    assert.deepEqual(entry2.state.keyAgreement, [keyId]);
 
     const added = await provider.generateKey('added', 'Ed25519');
     const entry3 = await addKey({
@@ -335,7 +320,9 @@ describe('log evolution - addKey', () => {
       versionTime: '2026-03-01T00:00:00Z',
       keys: [keyFromKeyInfo('added', added, ['authentication'])],
     });
-    assert.deepEqual(entry3.state.authentication, [`${created.did}#legacy`, `${created.did}#added`]);
+    assert.deepEqual(entry3.state.authentication, [keyId, `${created.did}#added`]);
+    assert.deepEqual(entry3.state.assertionMethod, [keyId]);
+    assert.deepEqual(entry3.state.keyAgreement, [keyId]);
   });
 
   it('round-trips document keys through publish and rebuild', async () => {

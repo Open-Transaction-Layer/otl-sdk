@@ -20,7 +20,7 @@ import type { KeyProvider } from '@open-transaction-layer/keys';
 import { toPublicKeyMultibase } from '@open-transaction-layer/keys';
 import { InvalidDocumentError } from '../errors.ts';
 import { createProof } from '../proof.ts';
-import { assertAssertionMethodExclusive, buildDidDocument, type DocumentKey } from './document.ts';
+import { buildDidDocument, type DocumentKey } from './document.ts';
 import { deriveEntryHash, deriveKeyHash, deriveScid, formatVersionId, fromPlaceholders } from './hashing.ts';
 import { DIDWEBVH_1_0_PROFILE, explainCurveRejection, type MethodProfile } from './profile.ts';
 import { SCID_PLACEHOLDER, type DidLogEntry, type DidLogParameters, type ServiceEntry } from './types.ts';
@@ -117,8 +117,6 @@ export async function createDid(options: CreateDidOptions): Promise<CreatedDid> 
     portable,
     profile = DIDWEBVH_1_0_PROFILE,
   } = options;
-
-  assertAssertionMethodExclusive(keys);
 
   const managementKey = await provider.getKey(managementKeyLabel);
   const preRotationKey = await provider.getKey(preRotationKeyLabel);

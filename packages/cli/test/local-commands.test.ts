@@ -563,7 +563,7 @@ describe('CLI in-process - did add-key', () => {
     assert.equal((doc.assertionMethod ?? []).includes(`${created.did}#agreement`), false);
   });
 
-  it('refuses to add an assertionMethod key that also has another purpose', async () => {
+  it('uses one key for credentials, status lists and presentations when both purposes are declared', async () => {
     const root = freshRoot();
     const created = await createDid(root);
     const added = await otl(
@@ -575,12 +575,30 @@ describe('CLI in-process - did add-key', () => {
       '--purpose',
       'authentication,assertionMethod',
     );
-    assert.equal(added.code, 1);
-    assert.match(added.stderr, /assertionMethod/);
-    assert.equal(
-      (await showDocument(root)).verificationMethod.some((key) => key.id === `${created.did}#multi`),
-      false,
-    );
+    assert.equal(added.code, 0, added.stderr);
+    const keyId = `${created.did}#multi`;
+    const document = await showDocument(root);
+    assert.ok(document.authentication?.includes(keyId));
+    assert.deepEqual(document.assertionMethod, [keyId]);
+
+    type Signed = { proof: { verificationMethod: string; proofPurpose: string } };
+    const issued = await issueHosting(root, '--json');
+    assert.equal(issued.code, 0, issued.stderr);
+    const { credential, statusList } = JSON.parse(issued.stdout) as {
+      credential: Signed;
+      statusList: Signed;
+    };
+    for (const { proof } of [credential, statusList]) {
+      assert.equal(proof.verificationMethod, keyId);
+      assert.equal(proof.proofPurpose, 'assertionMethod');
+    }
+
+    const published = await otl(root, 'whois', 'publish', '--vp-key', 'multi', '--allow-empty', '--json');
+    assert.equal(published.code, 0, published.stderr);
+    const { path } = JSON.parse(published.stdout) as { path: string };
+    const { proof } = JSON.parse(readFileSync(path, 'utf8')) as Signed;
+    assert.equal(proof.verificationMethod, keyId);
+    assert.equal(proof.proofPurpose, 'authentication');
   });
 
   it('refuses an X25519 key for assertionMethod', async () => {

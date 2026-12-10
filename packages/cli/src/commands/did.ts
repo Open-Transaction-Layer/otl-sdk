@@ -68,8 +68,8 @@ export async function didCreate(args: ParsedArgs, store: Store, out: Output): Pr
 
   // The general-purpose signing key: it signs presentations (spec 6.3) and
   // whatever other layers define, so it goes under `authentication` only. A
-  // credential signing key is separate and exclusive (spec 3.2.1) and is added
-  // with `credential add-issuance-key`. The fragment is this tool's choice and
+  // separate credential signing key is recommended (spec 3.2.1) and can be
+  // added with `credential add-issuance-key`. The fragment is this tool's choice and
   // carries no meaning (spec 3.3).
   const documentKeys = [];
   if (!flag(args, 'no-authentication-key')) {
@@ -205,9 +205,8 @@ export async function didAddKey(args: ParsedArgs, store: Store, out: Output): Pr
   out.json ? out.data(entry.state) : out.success(`Added #${label} — now at version ${entry.versionId}`);
 }
 
-// A signing key defaults to `authentication`, not `assertionMethod`: a key
-// under `assertionMethod` may sign nothing but credentials (spec 3.2.1), so it
-// is added deliberately with `credential add-issuance-key`.
+// Default signing keys do not gain credential-issuance authority. To grant it,
+// explicitly include `assertionMethod` in --purpose or use `credential add-issuance-key`.
 const defaultPurposeFor = (curve: Curve): string => (curve === 'X25519' ? 'keyAgreement' : 'authentication');
 
 export async function didAddService(args: ParsedArgs, store: Store, out: Output): Promise<void> {

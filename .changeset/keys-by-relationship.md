@@ -9,7 +9,7 @@ Keys are chosen by verification relationship, never by fragment, as OTL Identity
 
 **Breaking (`@open-transaction-layer/resolver`):** `verifyWhois` verifies a presentation against the key its proof names, and accepts it only if the holder's current `authentication` references that key. `PROVISIONAL_VP_KEY_FRAGMENT` and the `vpKeyFragment` option are removed, because a holder may sign with any of its `authentication` keys. The new `resolveRelationshipKeys` returns every key a relationship lists, after validating the log once.
 
-**Breaking (`@open-transaction-layer/core`):** `createDid` and `addKey` refuse a new key listed under `assertionMethod` and also under another relationship, because a credential signing key is used exclusively for credentials (§3.2.1). A document published before this check can still be updated.
+`createDid` and `addKey` allow a verification method to be listed under more than one relationship if the key type and curve support each purpose. OTL recommends using separate keys, especially for credential issuance and routine signing (§3.2.1, §3.3).
 
 `@open-transaction-layer/credentials` rejects a credential whose `type` also contains `BitstringStatusListCredential`, and a status list whose `type` is not exactly `["VerifiableCredential", "BitstringStatusListCredential"]` (§5.2). Credentials and status lists are signed with the same `assertionMethod` keys, so the type is what keeps a signature for one from being accepted as the other (threat T-REV-05).
 
