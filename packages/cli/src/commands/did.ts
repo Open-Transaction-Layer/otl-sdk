@@ -23,6 +23,9 @@ import type { DidMeta, Store } from '../store.ts';
 
 const MANAGEMENT_LABEL = (n: number) => `did-management-${n}`;
 
+/** Fragment `did create` gives the signing key it creates. A local default, not a protocol name. */
+const AUTHENTICATION_FRAGMENT = 'authentication-key';
+
 /** Parse a `--curve` option. Ed25519 is the default (spec 3.1.1 permits both). */
 function parseCurve(value: string | undefined, fallback: Curve = 'Ed25519'): Curve {
   if (value === undefined) return fallback;
@@ -37,8 +40,8 @@ export async function didCreate(args: ParsedArgs, store: Store, out: Output): Pr
   const domain = requireOption(args, 'domain', 'For example: --domain vasp.example.com');
   const versionTime = optionalOption(args, 'time') ?? new Date().toISOString();
 
-  const assertionCurve = parseCurve(optionalOption(args, 'curve'));
-  if (assertionCurve === 'X25519') {
+  const signingCurve = parseCurve(optionalOption(args, 'curve'));
+  if (signingCurve === 'X25519') {
     throw new CliError('X25519 is a key-agreement curve and cannot sign', {
       hint: 'did create makes a signing key, so use --curve ed25519 or --curve p256.',
     });
@@ -63,10 +66,15 @@ export async function didCreate(args: ParsedArgs, store: Store, out: Output): Pr
   const management = await provider.generateKey(MANAGEMENT_LABEL(0), 'Ed25519');
   const next = await preRotation.generateKey(MANAGEMENT_LABEL(1), 'Ed25519');
 
+  // The general-purpose signing key: it signs presentations (spec 6.3) and
+  // whatever other layers define, so it goes under `authentication` only. A
+  // separate credential signing key is recommended (spec 3.2.1) and can be
+  // added with `credential add-issuance-key`. The fragment is this tool's choice and
+  // carries no meaning (spec 3.3).
   const documentKeys = [];
-  if (!flag(args, 'no-assertion-key')) {
-    const assertion = await provider.generateKey('assertion-key', assertionCurve);
-    documentKeys.push(keyFromKeyInfo('assertion-key', assertion, ['assertionMethod', 'authentication']));
+  if (!flag(args, 'no-authentication-key')) {
+    const authentication = await provider.generateKey(AUTHENTICATION_FRAGMENT, signingCurve);
+    documentKeys.push(keyFromKeyInfo(AUTHENTICATION_FRAGMENT, authentication, ['authentication']));
   }
 
   const created = await createDid({
@@ -197,7 +205,9 @@ export async function didAddKey(args: ParsedArgs, store: Store, out: Output): Pr
   out.json ? out.data(entry.state) : out.success(`Added #${label} — now at version ${entry.versionId}`);
 }
 
-const defaultPurposeFor = (curve: Curve): string => (curve === 'X25519' ? 'keyAgreement' : 'assertionMethod');
+// Default signing keys do not gain credential-issuance authority. To grant it,
+// explicitly include `assertionMethod` in --purpose or use `credential add-issuance-key`.
+const defaultPurposeFor = (curve: Curve): string => (curve === 'X25519' ? 'keyAgreement' : 'authentication');
 
 export async function didAddService(args: ParsedArgs, store: Store, out: Output): Promise<void> {
   const meta = store.resolveMeta(optionalOption(args, 'did'));

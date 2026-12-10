@@ -302,20 +302,48 @@ describe('did:webvh - genesis document', () => {
     await provider.generateKey('m', 'Ed25519');
     await provider.generateKey('p', 'Ed25519');
     const signing = await provider.generateKey('sig', 'Ed25519');
+    const issuing = await provider.generateKey('vc', 'Ed25519');
     const created = await createDid({
       domain: DOMAIN,
       provider,
       managementKeyLabel: 'm',
       preRotationKeyLabel: 'p',
       versionTime: TIME,
-      keys: [keyFromKeyInfo('assertion-key', signing, ['assertionMethod', 'authentication'])],
+      keys: [
+        keyFromKeyInfo('authentication-key', signing, ['authentication']),
+        keyFromKeyInfo('vc-key', issuing, ['assertionMethod']),
+      ],
     });
 
     const [method] = created.entry.state.verificationMethod!;
-    assert.equal(method!.id, `${created.did}#assertion-key`);
+    assert.equal(method!.id, `${created.did}#authentication-key`);
     assert.equal(method!.controller, created.did);
-    assert.deepEqual(created.entry.state.assertionMethod, [`${created.did}#assertion-key`]);
-    assert.deepEqual(created.entry.state.authentication, [`${created.did}#assertion-key`]);
+    assert.deepEqual(created.entry.state.authentication, [`${created.did}#authentication-key`]);
+    assert.deepEqual(created.entry.state.assertionMethod, [`${created.did}#vc-key`]);
+  });
+
+  it('publishes one verification method for a shared assertionMethod and authentication key', async () => {
+    const provider = new InMemoryKeyProvider();
+    await provider.generateKey('m', 'Ed25519');
+    await provider.generateKey('p', 'Ed25519');
+    const signing = await provider.generateKey('sig', 'Ed25519');
+    const created = await createDid({
+      domain: DOMAIN,
+      provider,
+      managementKeyLabel: 'm',
+      preRotationKeyLabel: 'p',
+      versionTime: TIME,
+      keys: [keyFromKeyInfo('sig', signing, ['assertionMethod', 'authentication'])],
+    });
+
+    const keyId = `${created.did}#sig`;
+    const { verificationMethod, assertionMethod, authentication } = created.entry.state;
+    assert.deepEqual(
+      verificationMethod?.map((method) => method.id),
+      [keyId],
+    );
+    assert.deepEqual(assertionMethod, [keyId]);
+    assert.deepEqual(authentication, [keyId]);
   });
 
   it('keeps the DID Management Key out of verificationMethod', async () => {

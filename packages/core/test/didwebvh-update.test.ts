@@ -289,6 +289,42 @@ describe('log evolution - addKey', () => {
     );
   });
 
+  it('adds a key under multiple compatible relationships and preserves them in later updates', async () => {
+    const { provider, created } = await genesis();
+    const shared = await provider.generateKey('shared', 'P-256');
+    const keyId = `${created.did}#shared`;
+    const entry2 = await addKey({
+      did: created.did,
+      previousEntry: created.entry,
+      provider,
+      signingKeyLabel: 'k1',
+      nextKeyLabel: 'k2',
+      versionTime: T2,
+      keys: [keyFromKeyInfo('shared', shared, ['assertionMethod', 'authentication', 'keyAgreement'])],
+    });
+    assert.deepEqual(
+      entry2.state.verificationMethod?.map((method) => method.id),
+      [keyId],
+    );
+    assert.deepEqual(entry2.state.assertionMethod, [keyId]);
+    assert.deepEqual(entry2.state.authentication, [keyId]);
+    assert.deepEqual(entry2.state.keyAgreement, [keyId]);
+
+    const added = await provider.generateKey('added', 'Ed25519');
+    const entry3 = await addKey({
+      did: created.did,
+      previousEntry: entry2,
+      provider,
+      signingKeyLabel: 'k2',
+      nextKeyLabel: 'k3',
+      versionTime: '2026-03-01T00:00:00Z',
+      keys: [keyFromKeyInfo('added', added, ['authentication'])],
+    });
+    assert.deepEqual(entry3.state.authentication, [keyId, `${created.did}#added`]);
+    assert.deepEqual(entry3.state.assertionMethod, [keyId]);
+    assert.deepEqual(entry3.state.keyAgreement, [keyId]);
+  });
+
   it('round-trips document keys through publish and rebuild', async () => {
     // documentKeysOf must recover both multibase and JWK encoded keys, or an
     // update would silently drop them from the next version.
@@ -305,8 +341,8 @@ describe('log evolution - addKey', () => {
       preRotationKeyLabel: 'k1',
       versionTime: T1,
       keys: [
-        keyFromKeyInfo('ed-key', ed, ['assertionMethod', 'authentication']),
-        keyFromKeyInfo('p256-key', p256, ['assertionMethod']),
+        keyFromKeyInfo('ed-key', ed, ['assertionMethod']),
+        keyFromKeyInfo('p256-key', p256, ['authentication', 'keyAgreement']),
         keyFromKeyInfo('x-key', x, ['keyAgreement']),
       ],
     });
@@ -315,8 +351,8 @@ describe('log evolution - addKey', () => {
     assert.deepEqual(
       recovered.map((k) => [k.fragment, k.publicKey.curve, [...k.purposes].sort()]),
       [
-        ['ed-key', 'Ed25519', ['assertionMethod', 'authentication']],
-        ['p256-key', 'P-256', ['assertionMethod']],
+        ['ed-key', 'Ed25519', ['assertionMethod']],
+        ['p256-key', 'P-256', ['authentication', 'keyAgreement']],
         ['x-key', 'X25519', ['keyAgreement']],
       ],
     );

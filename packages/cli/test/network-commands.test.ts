@@ -285,17 +285,13 @@ function freePort(): Promise<number> {
   });
 }
 
-/**
- * Generate a throwaway self-signed certificate, the same way the walkthrough does.
- *
- * The certificate is taken from openssl's output rather than read back from disk,
- * so the trust anchor the test client uses never comes from file data.
- */
+/** Generate a throwaway self-signed certificate, the same way the walkthrough does. */
 function makeCertificate(): { certPath: string; keyPath: string; ca: Buffer } {
   const dir = scratch();
   const certPath = join(dir, 'otl-dev.crt');
   const keyPath = join(dir, 'otl-dev.key');
-  const ca = execFileSync(
+  // Use a named output file: LibreSSL treats `-out -` as a literal filename.
+  execFileSync(
     'openssl',
     [
       'req',
@@ -312,12 +308,11 @@ function makeCertificate(): { certPath: string; keyPath: string; ca: Buffer } {
       '-keyout',
       keyPath,
       '-out',
-      '-',
+      certPath,
     ],
-    { stdio: ['ignore', 'pipe', 'ignore'] },
+    { stdio: 'ignore' },
   );
-  writeFileSync(certPath, ca);
-  return { certPath, keyPath, ca };
+  return { certPath, keyPath, ca: readFileSync(certPath) };
 }
 
 /**
@@ -902,7 +897,8 @@ describe('CLI - credential fetch', () => {
 describe('CLI - sign and verify', () => {
   it('signs --message and verifies it against the key the DID publishes', async () => {
     const vasp = await createParty('vasp.example.com');
-    const signed = await otl(vasp.root, 'sign', '--key', 'assertion-key', '--message', 'hello');
+    await jsonOf(vasp.root, 'credential', 'add-issuance-key');
+    const signed = await otl(vasp.root, 'sign', '--key', 'credential-issuance-key', '--message', 'hello');
     assert.equal(signed.code, 0, signed.stderr);
     assert.match(signed.stderr, /detached raw signature, not a spec-conformant DataIntegrityProof/);
     const signature = signed.stdout.trim();
@@ -914,7 +910,7 @@ describe('CLI - sign and verify', () => {
       '--did',
       vasp.did,
       '--key',
-      'assertion-key',
+      'credential-issuance-key',
       '--signature',
       signature,
       '--message',
@@ -926,10 +922,11 @@ describe('CLI - sign and verify', () => {
 
   it('signs and verifies the contents of --file', async () => {
     const vasp = await createParty('vasp.example.com');
+    await jsonOf(vasp.root, 'credential', 'add-issuance-key');
     const file = join(scratch(), 'message.txt');
     writeFileSync(file, 'a message from a file');
 
-    const signed = await otl(vasp.root, 'sign', '--key', 'assertion-key', '--file', file);
+    const signed = await otl(vasp.root, 'sign', '--key', 'credential-issuance-key', '--file', file);
     assert.equal(signed.code, 0, signed.stderr);
     const verified = await net(
       scratch(),
@@ -937,7 +934,7 @@ describe('CLI - sign and verify', () => {
       '--did',
       vasp.did,
       '--key',
-      'assertion-key',
+      'credential-issuance-key',
       '--signature',
       signed.stdout.trim(),
       '--file',
@@ -949,14 +946,15 @@ describe('CLI - sign and verify', () => {
 
   it('reports NOT VERIFIED with exit 2 for a signature over a different message', async () => {
     const vasp = await createParty('vasp.example.com');
-    const signed = await otl(vasp.root, 'sign', '--key', 'assertion-key', '--message', 'hello');
+    await jsonOf(vasp.root, 'credential', 'add-issuance-key');
+    const signed = await otl(vasp.root, 'sign', '--key', 'credential-issuance-key', '--message', 'hello');
     const verified = await net(
       scratch(),
       'verify',
       '--did',
       vasp.did,
       '--key',
-      'assertion-key',
+      'credential-issuance-key',
       '--signature',
       signed.stdout.trim(),
       '--message',
@@ -969,12 +967,21 @@ describe('CLI - sign and verify', () => {
 
   it('emits JSON from sign and verify', async () => {
     const vasp = await createParty('vasp.example.com');
-    const signed = await otl(vasp.root, 'sign', '--key', 'assertion-key', '--message', 'hello', '--json');
+    await jsonOf(vasp.root, 'credential', 'add-issuance-key');
+    const signed = await otl(
+      vasp.root,
+      'sign',
+      '--key',
+      'credential-issuance-key',
+      '--message',
+      'hello',
+      '--json',
+    );
     assert.equal(signed.code, 0, signed.stderr);
     const { signature } = parseJson(signed) as { signature: string };
     assert.deepEqual(parseJson(signed), {
       signature,
-      keyLabel: 'assertion-key',
+      keyLabel: 'credential-issuance-key',
       did: vasp.did,
     });
 
@@ -984,7 +991,7 @@ describe('CLI - sign and verify', () => {
       '--did',
       vasp.did,
       '--key',
-      'assertion-key',
+      'credential-issuance-key',
       '--signature',
       signature,
       '--message',
@@ -992,7 +999,11 @@ describe('CLI - sign and verify', () => {
       '--json',
     );
     assert.equal(verified.code, 0, verified.stderr);
-    assert.deepEqual(parseJson(verified), { verified: true, did: vasp.did, keyLabel: 'assertion-key' });
+    assert.deepEqual(parseJson(verified), {
+      verified: true,
+      did: vasp.did,
+      keyLabel: 'credential-issuance-key',
+    });
   });
 
   it('accepts authentication only for a key the DID designates for authentication', async () => {
@@ -1063,7 +1074,7 @@ describe('CLI - sign and verify', () => {
       '--did',
       `did:webvh:${SCID}:vasp.example.com`,
       '--key',
-      'assertion-key',
+      'authentication-key',
       '--signature',
       'AAAA',
       '--message',
@@ -1082,7 +1093,7 @@ describe('CLI - sign and verify', () => {
     assert.equal(noKey.code, 1);
     assert.match(noKey.stderr, /Missing required option --key/);
 
-    const noMessage = await otl(vasp.root, 'sign', '--key', 'assertion-key');
+    const noMessage = await otl(vasp.root, 'sign', '--key', 'authentication-key');
     assert.equal(noMessage.code, 1);
     assert.match(noMessage.stderr, /Provide the message with --message <text> or --file <path>/);
   });
@@ -1099,7 +1110,7 @@ describe('CLI - sign and verify', () => {
       scratch(),
       'verify',
       '--key',
-      'assertion-key',
+      'authentication-key',
       '--signature',
       'AAAA',
       '--message',
@@ -1114,7 +1125,7 @@ describe('CLI - sign and verify', () => {
       '--did',
       LOU_DID,
       '--key',
-      'assertion-key',
+      'authentication-key',
       '--message',
       'x',
     );
@@ -1164,6 +1175,21 @@ describe('CLI - encrypt and decrypt', () => {
     const decrypted = await otl(bob.root, 'decrypt', '--key', 'agreement-key', '--jwe', jwe, '--json');
     assert.equal(decrypted.code, 0, decrypted.stderr);
     assert.deepEqual(parseJson(decrypted), { plaintext: 'the secret' });
+  });
+
+  it('chooses a supported keyAgreement key when --key is omitted', async () => {
+    const bob = await recipient();
+    const result = await net(scratch(), 'encrypt', '--did', bob.did, '--message', 'hi', '--json');
+    assert.equal(result.code, 0, result.stderr);
+    const { jwe } = parseJson(result) as { jwe: string };
+    assert.equal(headerOf(jwe)['kid'], `${bob.did}#agreement-key`);
+  });
+
+  it('refuses automatic key selection when the recipient lists no keyAgreement key', async () => {
+    const vasp = await createParty('vasp.example.com');
+    const result = await net(scratch(), 'encrypt', '--did', vasp.did, '--message', 'hi');
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /lists no keyAgreement key of a supported type/);
   });
 
   it('records the sender, and the recipient key id, in the protected header', async () => {
@@ -1288,7 +1314,7 @@ describe('CLI - encrypt and decrypt', () => {
       '--did',
       vasp.did,
       '--key',
-      'assertion-key',
+      'authentication-key',
       '--message',
       'secret',
     );
@@ -1325,15 +1351,14 @@ describe('CLI - whois publish', () => {
     assert.match(result.stdout, /Published a presentation with 0 credential\(s\)/);
     assert.match(result.stdout, /serve at https:\/\/vasp\.example\.com\/\.well-known\/whois\.vp/);
     assert.match(result.stdout, /otl did add-service/);
-    assert.match(result.stderr, /PROVISIONAL/);
-    assert.match(result.stderr, /Signed with #assertion-key/);
+    assert.doesNotMatch(result.stderr, /PROVISIONAL/);
 
     const presentation = presentationOf(vasp);
     assert.equal(presentation['holder'], vasp.did);
     assert.deepEqual(presentation['verifiableCredential'], []);
     const proof = presentation['proof'] as { proofPurpose: string; verificationMethod: string };
     assert.equal(proof.proofPurpose, 'authentication');
-    assert.equal(proof.verificationMethod, `${vasp.did}#assertion-key`);
+    assert.equal(proof.verificationMethod, `${vasp.did}#authentication-key`);
   });
 
   it('publishes every credential the DID holds, and reports the count', async () => {
@@ -1373,36 +1398,26 @@ describe('CLI - whois publish', () => {
       path: join(wellKnownDir(vasp), 'whois.vp'),
       vpKey: 'holder-auth',
     });
-    assert.match(result.stderr, /Signed with #holder-auth/);
     const proof = presentationOf(vasp)['proof'] as { verificationMethod: string };
     assert.equal(proof.verificationMethod, `${vasp.did}#holder-auth`);
   });
 
-  it('refuses a --vp-key the DID does not hold, with a hint to add it', async () => {
+  it('refuses a --vp-key not listed under authentication', async () => {
     const vasp = await createParty('vasp.example.com');
     const result = await otl(vasp.root, 'whois', 'publish', '--allow-empty', '--vp-key', 'nope');
     assert.equal(result.code, 1);
-    assert.match(result.stderr, /No key "nope" in this DID/);
-    assert.match(result.stderr, /otl did add-key --label nope/);
+    assert.match(result.stderr, /#nope is not listed under authentication/);
   });
 
-  it(
-    'a presentation signed with --vp-key verifies when another party fetches it',
-    {
-      todo:
-        'credential fetch always checks the presentation against #assertion-key, so a holder who used --vp-key ' +
-        'publishes a presentation the CLI itself refuses',
-    },
-    async () => {
-      const vasp = await createParty('vasp.example.com');
-      await jsonOf(vasp.root, 'did', 'add-key', '--label', 'holder-auth', '--purpose', 'authentication');
-      await jsonOf(vasp.root, 'whois', 'publish', '--allow-empty', '--vp-key', 'holder-auth');
+  it('a presentation signed with --vp-key verifies when another party fetches it', async () => {
+    const vasp = await createParty('vasp.example.com');
+    await jsonOf(vasp.root, 'did', 'add-key', '--label', 'holder-auth', '--purpose', 'authentication');
+    await jsonOf(vasp.root, 'whois', 'publish', '--allow-empty', '--vp-key', 'holder-auth');
 
-      const result = await net(scratch(), 'credential', 'fetch', vasp.did);
-      assert.equal(result.code, 0, result.stdout);
-      assert.match(result.stdout, /presentation: verified/);
-    },
-  );
+    const result = await net(scratch(), 'credential', 'fetch', vasp.did);
+    assert.equal(result.code, 0, result.stdout);
+    assert.match(result.stdout, /presentation: verified/);
+  });
 });
 
 // ---------------------------------------------------------------------------

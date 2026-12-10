@@ -125,7 +125,7 @@ function assertUniqueFragments(keys: readonly DocumentKey[]): void {
 }
 
 /**
- * A signing curve cannot serve `keyAgreement`, and X25519 cannot sign.
+ * Ed25519 is for signing, X25519 is for key agreement, and P-256 supports both.
  * Catching this here keeps an unusable document from ever being published.
  */
 function assertPurposesValidForCurve(key: DocumentKey): void {

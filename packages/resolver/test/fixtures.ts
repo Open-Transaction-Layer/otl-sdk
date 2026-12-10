@@ -43,7 +43,7 @@ export async function publishParticipant() {
     versionTime: '2026-01-01T00:00:00Z',
     keys: [
       keyFromKeyInfo('credential-issuance-key', issuance, ['assertionMethod']),
-      keyFromKeyInfo('assertion-key', assertion, ['assertionMethod', 'authentication']),
+      keyFromKeyInfo('assertion-key', assertion, ['authentication']),
       keyFromKeyInfo('auth-only-key', authOnly, ['authentication']),
     ],
   });

@@ -7,7 +7,6 @@ import { DOMAIN, LOG_URL, publishParticipant, serveMap, WHOIS_URL, type Publishe
 import {
   fetchStatusList,
   fetchWhois,
-  PROVISIONAL_VP_KEY_FRAGMENT,
   ResolutionError,
   resolveAssertionKey,
   verifyWhois,
@@ -47,7 +46,7 @@ async function signedPresentation(
   return document as unknown as VerifiablePresentation;
 }
 
-function verifierFor(published: Published, presentation?: VerifiablePresentation, vpKeyFragment?: string) {
+function verifierFor(published: Published, presentation?: VerifiablePresentation) {
   const fetch = serveMap(published.routes);
   return verifyWhois({
     did: published.created.did,
@@ -57,7 +56,6 @@ function verifierFor(published: Published, presentation?: VerifiablePresentation
     fetchStatusList: () => Promise.reject(new Error('no status list is expected in these tests')),
     fetchOptions: { fetch },
     ...(presentation !== undefined ? { presentation } : {}),
-    ...(vpKeyFragment !== undefined ? { vpKeyFragment } : {}),
   });
 }
 
@@ -154,27 +152,23 @@ describe('verifying a presentation the caller supplies (spec 5.3)', () => {
   });
 
   it('reports a presentation whose named key the holder does not designate for authentication', async () => {
-    // The relationship check runs before the method lookup, so a key that is not
-    // referenced under authentication is refused for that reason.
     const published = await publishParticipant();
-    const presentation = await signedPresentation(published, 'assertion', 'assertion-key');
+    const presentation = await signedPresentation(published, 'issuance', 'credential-issuance-key');
 
-    const result = await verifierFor(published, presentation, '#no-such-key');
+    const result = await verifierFor(published, presentation);
     assert.equal(result.presentationVerified, false);
-    assert.match(result.presentationIssue ?? '', /does not reference ".*#no-such-key" under authentication/);
+    assert.match(
+      result.presentationIssue ?? '',
+      /does not reference ".*#credential-issuance-key" under authentication/,
+    );
   });
 
-  it('uses the provisional key fragment by default, and the override when given', async () => {
-    assert.equal(PROVISIONAL_VP_KEY_FRAGMENT, '#assertion-key');
+  it('uses the authentication key named by the proof without an override', async () => {
     const published = await publishParticipant();
     const presentation = await signedPresentation(published, 'auth-only', 'auth-only-key');
 
-    // The default fragment names a different key, so the override is what makes
-    // this presentation verify.
-    const byDefault = await verifierFor(published, presentation);
-    assert.equal(byDefault.presentationVerified, false);
-    const overridden = await verifierFor(published, presentation, '#auth-only-key');
-    assert.equal(overridden.presentationVerified, true, overridden.presentationIssue ?? 'no reason reported');
+    const result = await verifierFor(published, presentation);
+    assert.equal(result.presentationVerified, true, result.presentationIssue ?? 'no reason reported');
   });
 
   it('reports a presentation with no proof, and fails each credential it holds', async () => {
