@@ -193,7 +193,7 @@ not its name.
 ### `credential issue`
 
 ```text
-otl credential issue --lei <code> --subject <did> [--list-id <id>] [--valid-until <iso>] [--gleif-file <path>]
+otl credential issue --lei <code> --subject <did> [--list-id <id>] [--valid-until <iso>] [--gleif-file <path>] [--list-lifetime <duration>]
 ```
 
 Issues an `OtlLeiCredential` for the subject DID, allocates a revocation slot in a
@@ -205,7 +205,7 @@ It fails when the DID has no credential signing key.
 ### `credential issue-hosting`
 
 ```text
-otl credential issue-hosting --subject <did> --common-name <name> [--watchers <url,url>] [--list-id <id>] [--valid-until <iso>]
+otl credential issue-hosting --subject <did> --common-name <name> [--watchers <url,url>] [--list-id <id>] [--valid-until <iso>] [--list-lifetime <duration>]
 ```
 
 Issues an `OtlHostingCredential` stating that this DID operates the subject DID,
@@ -226,18 +226,27 @@ because a list is created when the first credential is issued.
 ### `credential refresh-status`
 
 ```text
-otl credential refresh-status [--list-id <id>]
+otl credential refresh-status [--list-id <id>] [--list-lifetime <duration>]
 ```
 
 Re-signs a status list with a fresh validity window and leaves every bit unchanged.
-A status list is valid for 1 hour, and a verifier rejects every credential that points at an
-expired list, so run this on a schedule shorter than that. Publish the export directory
-again afterwards. With `--json` it prints the new status list.
+A status list is valid for 1 hour unless `--list-lifetime` says otherwise, and a verifier
+rejects every credential that points at an expired list, so run this on a schedule shorter
+than the lifetime. Publish the export directory again afterwards. With `--json` it prints
+the new status list.
+
+`--list-lifetime` takes a whole number of minutes or hours, such as `90m` or `6h`, between
+`5m` and `24h`, and every command that signs a status list accepts it: `credential issue`,
+`credential issue-hosting`, `credential revoke` and this one. The lifetime is how long a copy
+of the list taken before a revocation can still be replayed, so a longer one means fewer
+re-signings and a longer window, and it is not remembered, so pass the same value each time.
+The 24 hour limit is the age at which a verifier rejects a list by default, so a longer list
+would only be refused.
 
 ### `credential revoke`
 
 ```text
-otl credential revoke --credential <id>
+otl credential revoke --credential <id> [--list-lifetime <duration>]
 ```
 
 Revokes a credential this DID issued by setting its bit and republishing the list. It
@@ -297,13 +306,36 @@ otl trust remove --did <issuer-did> [--type <types>]
 
 Removes the issuer, or only the listed types. With `--json` it prints the perimeter.
 
+### `trust allow`
+
+```text
+otl trust allow --did <did>
+```
+
+Allows a counterparty DID whoever vouches for it, as §6.1 provides. A credential whose
+subject is this DID is accepted from any issuer when this DID is the party presenting
+it, as `credential fetch` establishes by reading the DID's own presentation, and its
+proof, validity and revocation status must still check out. Use it only for a participant
+you have chosen to deal with directly. Allowing a DID takes it off the deny list. With `--json` it prints the
+perimeter.
+
+### `trust unallow`
+
+```text
+otl trust unallow --did <did>
+```
+
+Stops allowing the DID, after which its credentials are accepted only from a trusted
+issuer. With `--json` it prints the perimeter.
+
 ### `trust list`
 
 ```text
 otl trust list
 ```
 
-Lists the trusted issuers with their types and notes. With `--json` it prints the perimeter.
+Lists the trusted issuers with their types and notes, followed by any allowed and denied
+counterparty DIDs. With `--json` it prints the perimeter.
 
 ## Cryptography
 

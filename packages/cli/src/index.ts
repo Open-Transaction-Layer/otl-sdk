@@ -20,8 +20,10 @@ import {
   cmdCredentialFetch,
   cmdResolve,
   cmdTrustAdd,
+  cmdTrustAllow,
   cmdTrustList,
   cmdTrustRemove,
+  cmdTrustUnallow,
   cmdValidate,
 } from './commands/remote.ts';
 import { cmdDecrypt, cmdEncrypt, cmdSign, cmdVerify } from './commands/crypto.ts';
@@ -68,6 +70,8 @@ const COMMANDS: Record<string, Handler> = {
   'whois publish': cmdWhoisPublish,
   'trust add': cmdTrustAdd,
   'trust remove': cmdTrustRemove,
+  'trust allow': cmdTrustAllow,
+  'trust unallow': cmdTrustUnallow,
   'trust list': cmdTrustList,
   export: cmdExport,
   serve: cmdServe,
@@ -92,13 +96,13 @@ Counterparties
 Credentials (issuer)
   credential add-issuance-key [--label <fragment>]
   credential issue --lei <code> --subject <did> [--list-id <id>] [--valid-until <iso>]
-                                   [--gleif-file <path>]
+                                   [--gleif-file <path>] [--list-lifetime <5m-24h>]
   credential issue-hosting --subject <did> --common-name <name> [--watchers <url,url>]
-                                   [--list-id <id>] [--valid-until <iso>]
+                                   [--list-id <id>] [--valid-until <iso>] [--list-lifetime <5m-24h>]
   credential status-list [--list-id <id>]
-  credential revoke --credential <id>
-  credential refresh-status [--list-id <id>]
-                                   re-sign a status list before it expires (1 hour)
+  credential revoke --credential <id> [--list-lifetime <5m-24h>]
+  credential refresh-status [--list-id <id>] [--list-lifetime <5m-24h>]
+                                   re-sign a status list before it expires (1 hour by default)
 
 Credentials (subject)
   credential add --file <path>     store a credential issued to you
@@ -109,6 +113,8 @@ Credentials (subject)
 Trust perimeter (spec 6.1 — nothing is trusted by default)
   trust add --did <did> [--type <types>] [--note <text>]
   trust remove --did <did> [--type <types>]
+  trust allow --did <did>          accept credentials about this DID from any issuer
+  trust unallow --did <did>
   trust list
 
 Cryptography

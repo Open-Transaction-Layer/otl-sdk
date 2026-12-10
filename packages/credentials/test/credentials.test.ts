@@ -520,6 +520,118 @@ describe('validation chain (spec 5.3)', () => {
     assert.match(result.issues.join('; '), /deny list/);
   });
 
+  it('accepts a credential from an untrusted issuer when its subject is allowed (spec 6.1)', async () => {
+    const { credential, setup } = await setupChain();
+    const result = await verifyCredential({
+      credential,
+      registry: defaultRegistry(),
+      trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      expectedSubject: VASP_DID,
+      resolveAssertionKey: setup.resolveAssertionKey,
+      fetchStatusList: setup.fetchStatusList,
+    });
+    assert.equal(result.valid, true, result.issues.join('; '));
+  });
+
+  it('still verifies the proof for an allowed subject', async () => {
+    const { credential, setup } = await setupChain();
+    const forged = { ...credential, validUntil: '2099-01-01T00:00:00Z' };
+    const result = await verifyCredential({
+      credential: forged,
+      registry: defaultRegistry(),
+      trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      expectedSubject: VASP_DID,
+      resolveAssertionKey: setup.resolveAssertionKey,
+      fetchStatusList: setup.fetchStatusList,
+    });
+    assert.equal(result.valid, false);
+    assert.match(result.issues.join('; '), /proof did not verify/);
+  });
+
+  it('still rejects a revoked credential whose subject is allowed', async () => {
+    const { credential, setup } = await setupChain({ revoked: [94_567] });
+    const result = await verifyCredential({
+      credential,
+      registry: defaultRegistry(),
+      trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      expectedSubject: VASP_DID,
+      resolveAssertionKey: setup.resolveAssertionKey,
+      fetchStatusList: setup.fetchStatusList,
+    });
+    assert.equal(result.valid, false);
+    assert.match(result.issues.join('; '), /revoked/);
+  });
+
+  it('does not let the allow list override the deny list', async () => {
+    const { credential, setup } = await setupChain();
+    const result = await verifyCredential({
+      credential,
+      registry: defaultRegistry(),
+      trustPerimeter: new TrustPerimeter({
+        issuers: [],
+        allowedCounterparties: [VASP_DID],
+        deniedCounterparties: [VASP_DID],
+      }),
+      expectedSubject: VASP_DID,
+      resolveAssertionKey: setup.resolveAssertionKey,
+      fetchStatusList: setup.fetchStatusList,
+    });
+    assert.equal(result.valid, false);
+    assert.match(result.issues.join('; '), /not in the local trust perimeter/);
+  });
+
+  it('ignores the allow list unless the caller says the subject presented the credential', async () => {
+    // Without expectedSubject anyone could hand us a credential about an
+    // allowed DID and name an issuer host of their choosing, so nothing may
+    // reach the network before the issuer is trusted (spec 5.3, T-VC-02).
+    const { credential } = await setupChain();
+    let calls = 0;
+    const refuse = () => {
+      calls += 1;
+      throw new Error('network reached before the trust decision');
+    };
+
+    const result = await verifyCredential({
+      credential,
+      registry: defaultRegistry(),
+      trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      resolveAssertionKey: refuse,
+      fetchStatusList: refuse,
+    });
+
+    assert.equal(result.valid, false);
+    assert.equal(calls, 0, 'an allowed subject alone must cost zero outbound requests');
+    assert.match(result.issues.join('; '), /not in the local trust perimeter/);
+  });
+
+  it('ignores the allow list when someone other than the subject presented the credential', async () => {
+    const { credential, setup } = await setupChain();
+    const result = await verifyCredential({
+      credential,
+      registry: defaultRegistry(),
+      trustPerimeter: new TrustPerimeter().allowCounterparty(VASP_DID),
+      expectedSubject: OTHER_LOU_DID,
+      resolveAssertionKey: setup.resolveAssertionKey,
+      fetchStatusList: setup.fetchStatusList,
+    });
+    assert.equal(result.valid, false);
+    assert.match(result.issues.join('; '), /not in the local trust perimeter/);
+  });
+
+  it('does not allow a credential about a different subject', async () => {
+    const { credential, setup } = await setupChain();
+    const result = await verifyCredential({
+      credential,
+      registry: defaultRegistry(),
+      trustPerimeter: new TrustPerimeter().allowCounterparty(OTHER_LOU_DID),
+      expectedSubject: VASP_DID,
+      resolveAssertionKey: setup.resolveAssertionKey,
+      fetchStatusList: setup.fetchStatusList,
+    });
+    assert.equal(result.valid, false);
+    assert.match(result.issues.join('; '), /not in the local trust perimeter/);
+  });
+
   it('rejects a credentialStatus id equal to the status list URL (spec 5.1)', async () => {
     const { setup, trustPerimeter } = await setupChain();
     const credential = await issueCredential({
@@ -1070,6 +1182,14 @@ describe('trust perimeter (spec 6.1)', () => {
     perimeter.allowCounterparty(VASP_DID);
     assert.equal(perimeter.isDenied(VASP_DID), false);
     assert.equal(perimeter.isExplicitlyAllowed(VASP_DID), true);
+  });
+
+  it('stops allowing a counterparty without denying it', () => {
+    const perimeter = new TrustPerimeter().allowCounterparty(VASP_DID);
+    perimeter.disallowCounterparty(VASP_DID);
+    assert.equal(perimeter.isExplicitlyAllowed(VASP_DID), false);
+    assert.equal(perimeter.isDenied(VASP_DID), false);
+    assert.deepEqual(perimeter.allowedCounterparties(), []);
   });
 
   it('round-trips through JSON', () => {
