@@ -6,7 +6,7 @@
  * sign with from the relationship, not from a fixed name.
  */
 
-import type { DidDocument } from '@otl/core';
+import type { DidDocument } from '@open-transaction-layer/core';
 import { CliError } from './errors.ts';
 import type { DidMeta, Store } from './store.ts';
 

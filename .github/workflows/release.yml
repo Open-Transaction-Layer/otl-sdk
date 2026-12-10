@@ -1,8 +1,8 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
+  release:
+    types: [published]
 
 concurrency:
   group: release
@@ -14,33 +14,10 @@ permissions:
 jobs:
   check:
     name: check
-    # Forks never publish, and this job holds no secrets, so the full check
-    # runs here before anything privileged starts.
+    # Forks never publish, and this job holds no secrets, so the guards and the
+    # full check run here before anything privileged starts.
     if: github.repository == 'Open-Transaction-Layer/otl-sdk'
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run check
-
-  release:
-    name: release
-    needs: check
-    runs-on: ubuntu-latest
-    # The npm token lives only in this environment, and the environment is
-    # configured to require a maintainer's approval before the job starts, so a
-    # merge to main alone can never publish.
-    environment: release
-    permissions:
-      contents: write      # open and update the release pull request
-      pull-requests: write
-      id-token: write      # mint the OIDC token npm provenance is signed with
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,74 +26,113 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-          cache: npm
-          registry-url: https://registry.npmjs.org
-      # Install scripts of dependencies never run next to the publish token.
-      - run: npm ci --ignore-scripts
+          package-manager-cache: false
 
-      # Pending changesets are the signal that a release pull request is due.
-      # README.md in the changeset directory is documentation, not a changeset.
-      - name: Detect pending changesets
-        id: changesets
+      # A release can be published against any tag, so the tag is treated as
+      # untrusted input and checked before anything is built. It must name a
+      # plain version, the tagged commit must already be on main, every package
+      # must carry exactly that version and no changeset may be pending, which
+      # means the release pull request has been merged.
+      - name: Check the release
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          pending=false
+          fail() { echo "::error::$1" >&2; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'The tag must look like v1.2.3'
+          git merge-base --is-ancestor "$SHA" origin/main || fail 'The tagged commit is not on main'
+          expected="${TAG#v}"
+          for manifest in packages/*/package.json; do
+            actual="$(node -p "require('./$manifest').version")"
+            [ "$actual" = "$expected" ] || fail "$manifest is at $actual, not $expected"
+          done
           for file in .changeset/*.md; do
             if [ -e "$file" ] && [ "$(basename "$file")" != "README.md" ]; then
-              pending=true
-              break
+              fail 'A changeset is still pending, so the release pull request has not been merged'
             fi
           done
-          echo "pending=$pending" >> "$GITHUB_OUTPUT"
 
-      # While changesets are pending, the versions and changelogs are bumped on
-      # a release branch and proposed through a pull request. This step holds no
-      # npm token, because versioning needs none. The git token authenticates
-      # the single push inline and is never written to .git/config. A pull
-      # request opened with the workflow token does not trigger other
-      # workflows, so a maintainer must push an empty commit to the branch or
-      # close and reopen the pull request for its required checks to run.
-      - name: Open or update the release pull request
-        if: steps.changesets.outputs.pending == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_BRANCH: changeset-release/main
-          RELEASE_TITLE: 'chore(release): version packages'
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+
+  sbom:
+    name: sbom
+    needs: check
+    # Read-only and holds no secret. It writes the dependencies recorded in
+    # package-lock.json as two CycloneDX documents and keeps them as a workflow
+    # artifact, because files cannot be added to a release once it is published.
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # The lockfile is read directly, so nothing is installed. The production
+      # document describes what a user of the packages receives and the build
+      # document adds the development tooling that produced them.
+      - name: Generate the software bills of materials
         run: |
           set -euo pipefail
-          npm run version
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git checkout -B "$RELEASE_BRANCH"
-          git add --all
-          git commit --message "$RELEASE_TITLE"
-          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-          git -c "http.extraheader=Authorization: Basic $auth" \
-            push --force origin "refs/heads/$RELEASE_BRANCH:refs/heads/$RELEASE_BRANCH"
-          body='This pull request was opened by the release workflow. Merging it publishes the versions below to npm.'
-          existing="$(gh pr list --head "$RELEASE_BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
-          if [ -n "$existing" ]; then
-            gh pr edit "$existing" --title "$RELEASE_TITLE" --body "$body"
-          else
-            gh pr create --base main --head "$RELEASE_BRANCH" --title "$RELEASE_TITLE" --body "$body"
+          mkdir sbom
+          npm sbom --package-lock-only --sbom-format cyclonedx --omit=dev > sbom/production.cdx.json
+          npm sbom --package-lock-only --sbom-format cyclonedx > sbom/build.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom
+          if-no-files-found: error
+          retention-days: 90
+
+  release:
+    name: release
+    needs: check
+    runs-on: ubuntu-latest
+    # npm trusts this job through OIDC, scoped to this repository, this
+    # workflow file and this environment, so no npm token exists anywhere. The
+    # environment requires a reviewer's approval before the job starts. The job
+    # only stages the packages, which uploads them without making them public,
+    # and a maintainer then approves them on npm with two-factor authentication.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write      # mint the OIDC token npm authenticates and signs provenance with
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      # Install scripts of dependencies never run in the job that can publish.
+      - run: npm ci --ignore-scripts
+
+      # Staging authenticates with the OIDC token that npm's trusted publisher
+      # configuration accepts, and the npm command for it needs npm 11.15.0 or
+      # later, so the step below fails early on an older npm instead of falling
+      # back to anything else.
+      - name: Require an npm that can stage packages
+        run: |
+          set -euo pipefail
+          version="$(npm --version)"
+          if [ "$(printf '%s\n11.15.0\n' "$version" | sort -V | head -n1)" != '11.15.0' ]; then
+            echo "npm $version is older than 11.15.0 and cannot stage packages" >&2
+            exit 1
           fi
 
-      # With no changesets pending, every package version not yet on npm is
-      # published and the tags that publishing creates are pushed. Provenance
-      # comes from the id-token permission above plus publishConfig.provenance
-      # in each manifest, so a consumer can verify a tarball was built from this
-      # repository rather than from someone's laptop. Only this step holds the
-      # npm token.
-      - name: Publish to npm
-        if: steps.changesets.outputs.pending != 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_PROVENANCE: 'true'
-        run: |
-          set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          npm run release
-          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-          git -c "http.extraheader=Authorization: Basic $auth" push origin --tags
+      - run: npm run build
+
+      # Every package version not yet on npm is staged with a provenance
+      # attestation, so a consumer can verify that a tarball was built from this
+      # repository rather than from someone's laptop. Nothing becomes public
+      # until a maintainer approves the staged versions on npm. The release
+      # already carries the tag, so nothing is pushed back.
+      - name: Stage the packages on npm
+        run: node scripts/stage-packages.mjs

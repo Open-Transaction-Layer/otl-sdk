@@ -13,3 +13,6 @@ dist/
 packages/*/.tsbuildinfo
 packages/*/LICENSE
 packages/*/NOTICE
+api-docs
+sbom/
+coverage/

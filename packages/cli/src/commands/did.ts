@@ -13,11 +13,12 @@ import {
   parseVersionId,
   validateDidLog,
   type ServiceEntry,
-} from '@otl/core';
-import { KeyAlreadyExistsError, type Curve, type KeyInfo } from '@otl/keys';
+} from '@open-transaction-layer/core';
+import { KeyAlreadyExistsError, type Curve, type KeyInfo } from '@open-transaction-layer/keys';
 import { flag, optionalOption, requireOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
+import { readFileOrFail } from '../read-file.ts';
 import type { DidMeta, Store } from '../store.ts';
 
 const MANAGEMENT_LABEL = (n: number) => `did-management-${n}`;
@@ -220,10 +221,10 @@ export async function didAddService(args: ParsedArgs, store: Store, out: Output)
     throw new CliError('Provide the service entry with --file <path> or --service <json>');
   }
 
+  const source = inline ?? readFileOrFail('--file', requireOption(args, 'file')).toString('utf8');
   let service: ServiceEntry;
   try {
-    const { readFileSync } = await import('node:fs');
-    service = JSON.parse(inline ?? readFileSync(requireOption(args, 'file'), 'utf8')) as ServiceEntry;
+    service = JSON.parse(source) as ServiceEntry;
   } catch (cause) {
     throw new CliError('Service entry is not valid JSON', { cause });
   }
@@ -323,7 +324,7 @@ export async function didValidateLocal(args: ParsedArgs, store: Store, out: Outp
 // ---------------------------------------------------------------------------
 
 interface RotationContext {
-  readonly previousEntry: import('@otl/core').DidLogEntry;
+  readonly previousEntry: import('@open-transaction-layer/core').DidLogEntry;
   readonly provider: ReturnType<Store['keyProvider']>;
   readonly signingKeyLabel: string;
   readonly nextKeyLabel: string;
@@ -337,15 +338,15 @@ interface RotationContext {
  * rotate-every-entry policy every entry rotates the DID Management Key: the
  * entry is signed by the key the previous entry committed to, and commits to a
  * newly generated offline key. See the note on `RotationPolicy` in
- * `@otl/core`.
+ * `@open-transaction-layer/core`.
  */
 async function withRotation(
   args: ParsedArgs,
   store: Store,
   meta: DidMeta,
   out: Output,
-  run: (context: RotationContext) => Promise<import('@otl/core').DidLogEntry>,
-): Promise<import('@otl/core').DidLogEntry> {
+  run: (context: RotationContext) => Promise<import('@open-transaction-layer/core').DidLogEntry>,
+): Promise<import('@open-transaction-layer/core').DidLogEntry> {
   const entries = store.readLog(meta.scid);
   const previousEntry = entries.at(-1);
   if (previousEntry === undefined) {

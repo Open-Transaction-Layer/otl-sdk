@@ -2,31 +2,29 @@
  * Signing, verification and encryption commands.
  */
 
-import { signRaw, verifyRaw } from '@otl/core';
-import { decrypt, encrypt } from '@otl/jwe';
-import type { PublicKey } from '@otl/keys';
-import { resolveRelationshipKeys, resolveVerificationKey } from '@otl/resolver';
+import { signRaw, verifyRaw } from '@open-transaction-layer/core';
+import { decrypt, encrypt } from '@open-transaction-layer/jwe';
+import type { PublicKey } from '@open-transaction-layer/keys';
+import { resolveRelationshipKeys, resolveVerificationKey } from '@open-transaction-layer/resolver';
 import { optionalOption, requireOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
+import { readFileOrFail } from '../read-file.ts';
 import type { Store } from '../store.ts';
 import { fetchOptionsFrom } from './remote.ts';
 
-const readMessage = async (args: ParsedArgs, option = 'message'): Promise<Uint8Array> => {
+const readMessage = (args: ParsedArgs, option = 'message'): Uint8Array => {
   const inline = optionalOption(args, option);
   const file = optionalOption(args, 'file');
   if (inline !== undefined) return new TextEncoder().encode(inline);
-  if (file !== undefined) {
-    const { readFileSync } = await import('node:fs');
-    return new Uint8Array(readFileSync(file));
-  }
+  if (file !== undefined) return new Uint8Array(readFileOrFail('--file', file));
   throw new CliError(`Provide the message with --${option} <text> or --file <path>`);
 };
 
 export async function cmdSign(args: ParsedArgs, store: Store, out: Output): Promise<void> {
   const meta = store.resolveMeta(optionalOption(args, 'did'));
   const keyLabel = requireOption(args, 'key', 'The key label, e.g. --key authentication-key');
-  const message = await readMessage(args);
+  const message = readMessage(args);
 
   const signature = await signRaw({ message, provider: store.keyProvider(meta.scid), keyLabel });
 
@@ -41,7 +39,7 @@ export async function cmdVerify(args: ParsedArgs, _store: Store, out: Output): P
   const did = requireOption(args, 'did');
   const keyLabel = requireOption(args, 'key');
   const signature = requireOption(args, 'signature');
-  const message = await readMessage(args);
+  const message = readMessage(args);
 
   // A key counts only when the DID designated it for signing, so a key held
   // for some other purpose is never accepted.
@@ -70,7 +68,7 @@ const SUPPORTED_AGREEMENT_CURVES: ReadonlySet<string> = new Set(['X25519', 'P-25
 export async function cmdEncrypt(args: ParsedArgs, _store: Store, out: Output): Promise<void> {
   const did = requireOption(args, 'did', 'The recipient DID');
   const requested = optionalOption(args, 'key');
-  const message = await readMessage(args);
+  const message = readMessage(args);
 
   // Only a key the recipient designated for key agreement may receive
   // (spec 3.3). Without --key, any keyAgreement key of a type this tool
@@ -114,7 +112,7 @@ export async function cmdEncrypt(args: ParsedArgs, _store: Store, out: Output): 
 export async function cmdDecrypt(args: ParsedArgs, store: Store, out: Output): Promise<void> {
   const meta = store.resolveMeta(optionalOption(args, 'did'));
   const keyLabel = requireOption(args, 'key');
-  const jwe = optionalOption(args, 'jwe') ?? new TextDecoder().decode(await readMessage(args, 'jwe'));
+  const jwe = optionalOption(args, 'jwe') ?? new TextDecoder().decode(readMessage(args, 'jwe'));
 
   const plaintext = await decrypt({ jwe, provider: store.keyProvider(meta.scid), keyLabel });
   const text = new TextDecoder().decode(plaintext);

@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { promisify } from 'node:util';
-import { validateDidLog, parseDidLog } from '@otl/core';
-import { defaultRegistry, TrustPerimeter } from '@otl/credentials';
-import { FileKeyProvider } from '@otl/keys-dev';
-import { verifyWhois, type VerifiablePresentation } from '@otl/resolver';
+import { validateDidLog, parseDidLog } from '@open-transaction-layer/core';
+import { defaultRegistry, TrustPerimeter } from '@open-transaction-layer/credentials';
+import { FileKeyProvider } from '@open-transaction-layer/keys-dev';
+import { verifyWhois, type VerifiablePresentation } from '@open-transaction-layer/resolver';
 import { parseArgs } from '../src/args.ts';
 
 const exec = promisify(execFile);
@@ -322,7 +322,7 @@ describe('CLI - a failed update can be retried', () => {
       await otl(home, 'did', 'show', '--json'),
     );
     const agreement = document.verificationMethod.find((m) => m.id.endsWith('#agreement-key'));
-    const { toPublicKeyMultibase } = await import('@otl/keys');
+    const { toPublicKeyMultibase } = await import('@open-transaction-layer/keys');
     assert.equal(agreement?.publicKeyMultibase, toPublicKeyMultibase(leftover.publicKey));
   });
 
@@ -364,6 +364,29 @@ describe('CLI - trust perimeter', () => {
     assert.match(listed.stdout, /lou\.example\.org/);
     assert.match(listed.stdout, /OtlLeiCredential/);
     assert.match(listed.stdout, /GLEIF LOU/);
+  });
+
+  it('records an allowed counterparty and lists it', async () => {
+    const home = freshHome();
+    await otl(home, 'trust', 'allow', '--did', 'did:webvh:QmScid:vasp.example.org');
+    const listed = await otl(home, 'trust', 'list');
+    assert.deepEqual(listed.stdout.trimEnd().split('\n'), [
+      'did:webvh:QmScid:vasp.example.org',
+      '  allowed whoever vouches for it',
+    ]);
+
+    const json = JSON.parse((await otl(home, 'trust', 'list', '--json')).stdout) as {
+      allowedCounterparties: string[];
+    };
+    assert.deepEqual(json.allowedCounterparties, ['did:webvh:QmScid:vasp.example.org']);
+  });
+
+  it('stops allowing a counterparty', async () => {
+    const home = freshHome();
+    await otl(home, 'trust', 'allow', '--did', 'did:webvh:QmScid:vasp.example.org');
+    await otl(home, 'trust', 'unallow', '--did', 'did:webvh:QmScid:vasp.example.org');
+    const listed = await otl(home, 'trust', 'list');
+    assert.match(listed.stdout, /empty/);
   });
 
   it('warns when an issuer is removed entirely', async () => {
@@ -447,9 +470,14 @@ describe('CLI - credentials', () => {
     assert.equal(newest.code, 0, newest.stderr);
     assert.match(signedBy(newest.stdout), /#vc-key-2$/);
 
-    const older = await issue('--key', 'vc-key-1');
+    const older = await issue('--key', 'vc-key-1', '--list-lifetime', '6h');
     assert.equal(older.code, 0, older.stderr);
     assert.match(signedBy(older.stdout), /#vc-key-1$/);
+    const { statusList } = JSON.parse(older.stdout) as {
+      statusList: { proof: { verificationMethod: string }; validFrom: string; validUntil: string };
+    };
+    assert.match(statusList.proof.verificationMethod, /#vc-key-1$/);
+    assert.equal(Date.parse(statusList.validUntil) - Date.parse(statusList.validFrom), 6 * 60 * 60 * 1000);
 
     // The general-purpose key is under authentication, so it may not sign credentials.
     const refused = await issue('--key', 'authentication-key');
@@ -705,5 +733,52 @@ describe('CLI - status list refresh', () => {
 
     assert.ok(Date.parse(after.validUntil) > Date.parse(before.validUntil));
     assert.equal(after.credentialSubject.encodedList, before.credentialSubject.encodedList);
+  });
+});
+
+describe('CLI - status list lifetime', () => {
+  const lifetimeOf = (list: { validFrom: string; validUntil: string }) =>
+    Date.parse(list.validUntil) - Date.parse(list.validFrom);
+
+  async function homeWithList(): Promise<string> {
+    const home = freshHome();
+    await otl(home, 'did', 'create', '--domain', 'hosting.example.org', '--json');
+    await otl(home, 'credential', 'add-issuance-key', '--json');
+    await otl(
+      home,
+      'credential',
+      'issue-hosting',
+      '--subject',
+      'did:webvh:QmTestScidForHostedParticipant0001:vasp.example.com',
+      '--common-name',
+      'Example VASP',
+      '--json',
+    );
+    return home;
+  }
+
+  it('keeps a lifetime of 1 hour unless told otherwise', async () => {
+    const home = await homeWithList();
+    const list = json<{ validFrom: string; validUntil: string }>(
+      await otl(home, 'credential', 'refresh-status', '--json'),
+    );
+    assert.equal(lifetimeOf(list), 60 * 60 * 1000);
+  });
+
+  it('signs a list for the lifetime it is given', async () => {
+    const home = await homeWithList();
+    const list = json<{ validFrom: string; validUntil: string }>(
+      await otl(home, 'credential', 'refresh-status', '--list-lifetime', '6h', '--json'),
+    );
+    assert.equal(lifetimeOf(list), 6 * 60 * 60 * 1000);
+  });
+
+  it('refuses a lifetime outside 5 minutes to 24 hours', async () => {
+    const home = await homeWithList();
+    for (const value of ['4m', '25h', '1441m', '0h', '1.5h', '2d', 'abc']) {
+      const result = await otl(home, 'credential', 'refresh-status', '--list-lifetime', value);
+      assert.equal(result.code, 1, `${value} should be refused`);
+      assert.match(result.stderr, /--list-lifetime/);
+    }
   });
 });
