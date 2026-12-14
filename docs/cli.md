@@ -20,7 +20,7 @@ Run it with `npx @open-transaction-layer/cli <command>` or, once installed, as
 
 Options are written `--name value` or `--name=value`. The options `--json`,
 `--help`, `--yes`, `--allow-empty`, `--allow-private-addresses` and
-`--no-assertion-key` never take a value.
+`--no-authentication-key` never take a value.
 
 ### Environment variables
 
@@ -62,12 +62,12 @@ $OTL_HOME/
 ### `did create`
 
 ```text
-otl did create --domain <domain> [--curve ed25519|p256] [--no-assertion-key] [--time <iso>]
+otl did create --domain <domain> [--curve ed25519|p256] [--no-authentication-key] [--time <iso>]
 ```
 
 Creates a `did:webvh` identity for a domain, with its first log entry, a
-management key, a committed pre-rotation key and, unless `--no-assertion-key`
-is given, an assertion key. `--curve` picks the signing curve and defaults to
+management key, a committed pre-rotation key and, unless `--no-authentication-key`
+is given, a key listed under `authentication` only. `--curve` picks the signing curve and defaults to
 `ed25519`, and `--time` sets the entry time and defaults to now.
 
 With `--json` it prints `{ "did", "scid", "exportDir" }`. Otherwise it prints the
@@ -109,10 +109,13 @@ otl did add-key --label <fragment> [--curve <curve>] [--purpose <purposes>] [--t
 
 Adds a verification method with the given fragment to the DID document and
 appends a new log entry. `--curve` accepts `ed25519`, `p256` and `x25519`, where
-`x25519` is a key-agreement curve and cannot sign. `--purpose` lists the verification
-relationships, separated by commas, from `authentication`, `assertionMethod` and
-`keyAgreement`, and has a default that depends on the curve. It fails on any other
-`--purpose` value and when the DID already has that fragment. Every state-changing command also rotates the management key.
+`x25519` is a key-agreement curve and cannot sign. `--purpose` takes a comma-separated
+list of `authentication`, `assertionMethod` and `keyAgreement`. It defaults to
+`authentication` for signing keys and `keyAgreement` for X25519. For example,
+`--purpose authentication,assertionMethod` authorises the same signing key for
+presentations and credentials. Separate keys are recommended. The command fails
+when a purpose is unknown, the curve cannot serve a requested purpose, or the DID
+already has that fragment. Every state-changing command also rotates the management key.
 
 ### `did add-service`
 
@@ -199,7 +202,7 @@ not its name.
 ### `credential issue`
 
 ```text
-otl credential issue --lei <code> --subject <did> [--list-id <id>] [--valid-until <iso>] [--gleif-file <path>] [--list-lifetime <duration>]
+otl credential issue --lei <code> --subject <did> [--list-id <id>] [--valid-until <iso>] [--gleif-file <path>] [--key <fragment>] [--list-lifetime <duration>]
 ```
 
 Issues an `OtlLeiCredential` for the subject DID, allocates a revocation slot in a
@@ -211,7 +214,7 @@ It fails when the DID has no credential signing key.
 ### `credential issue-hosting`
 
 ```text
-otl credential issue-hosting --subject <did> --common-name <name> [--watchers <url,url>] [--list-id <id>] [--valid-until <iso>] [--list-lifetime <duration>]
+otl credential issue-hosting --subject <did> --common-name <name> [--watchers <url,url>] [--list-id <id>] [--valid-until <iso>] [--key <fragment>] [--list-lifetime <duration>]
 ```
 
 Issues an `OtlHostingCredential` stating that this DID operates the subject DID,
@@ -232,7 +235,7 @@ because a list is created when the first credential is issued.
 ### `credential refresh-status`
 
 ```text
-otl credential refresh-status [--list-id <id>] [--list-lifetime <duration>]
+otl credential refresh-status [--list-id <id>] [--key <fragment>] [--list-lifetime <duration>]
 ```
 
 Re-signs a status list with a fresh validity window and leaves every bit unchanged.
@@ -247,12 +250,13 @@ the new status list.
 of the list taken before a revocation can still be replayed, so a longer one means fewer
 re-signings and a longer window, and it is not remembered, so pass the same value each time.
 The 24 hour limit is the age at which a verifier rejects a list by default, so a longer list
-would only be refused.
+would only be refused. These commands also accept `--key` to choose a signing key listed
+under `assertionMethod`. Without it, the CLI prefers the most recently added issuance key.
 
 ### `credential revoke`
 
 ```text
-otl credential revoke --credential <id> [--list-lifetime <duration>]
+otl credential revoke --credential <id> [--key <fragment>] [--list-lifetime <duration>]
 ```
 
 Revokes a credential this DID issued by setting its bit and republishing the list. It
@@ -282,7 +286,7 @@ Lists the credentials held. With `--json` it prints them as an array.
 ### `whois publish`
 
 ```text
-otl whois publish [--vp-key <label>] [--allow-empty]
+otl whois publish [--vp-key <fragment>] [--allow-empty]
 ```
 
 Signs the held credentials into a presentation and writes `whois.vp` at the root of
@@ -291,8 +295,9 @@ The did:webvh URL `<did>/whois` uses this endpoint by default, so no `#whois`
 entry is needed. If your DID already advertises an older `#whois` endpoint,
 update or remove that entry before retiring the old file.
 
-The key that signs the presentation is provisional and can be chosen with
-`--vp-key`. It refuses to publish an empty presentation unless `--allow-empty` is given.
+`--vp-key` selects a key listed under `authentication`; by default the CLI uses the
+most recently added authentication key it holds. It refuses to publish an empty
+presentation unless `--allow-empty` is given.
 With `--json` it prints `{ "holder", "credentials", "path", "vpKey" }`.
 
 ## Trust perimeter
@@ -374,10 +379,11 @@ does not verify. With `--json` it prints `{ "verified", "did", "keyLabel" }`.
 ### `encrypt`
 
 ```text
-otl encrypt --did <recipient-did> --key <fragment> (--message <text> | --file <path>) [--sender <text>]
+otl encrypt --did <recipient-did> [--key <fragment>] (--message <text> | --file <path>) [--sender <text>]
 ```
 
-Encrypts a message to the recipient's key-agreement key as a JWE and prints it. The
+Encrypts a message to the recipient's key-agreement key as a JWE and prints it.
+Without `--key`, it uses the first supported key listed under `keyAgreement`. The
 envelope is provisional and does not authenticate the sender. With `--json` it prints
 `{ "jwe" }`.
 

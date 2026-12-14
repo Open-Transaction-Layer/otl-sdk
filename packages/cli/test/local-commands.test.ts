@@ -302,7 +302,7 @@ describe('CLI in-process - dispatch and output routing', () => {
 });
 
 describe('CLI in-process - did create', () => {
-  it('creates the assertion key on P-256 when asked, accepting the secp256r1 alias', async () => {
+  it('creates the authentication key on P-256 when asked, accepting the secp256r1 alias', async () => {
     for (const curve of ['p256', 'secp256r1']) {
       const root = freshRoot();
       await createDid(root, 'vasp.example.com', '--curve', curve);
@@ -311,7 +311,7 @@ describe('CLI in-process - did create', () => {
     }
   });
 
-  it('accepts Ed25519 spelled out in any letter case as the assertion key curve', async () => {
+  it('accepts Ed25519 spelled out in any letter case as the authentication key curve', async () => {
     const root = freshRoot();
     await createDid(root, 'vasp.example.com', '--curve', 'Ed25519');
     const doc = await showDocument(root);
@@ -330,13 +330,13 @@ describe('CLI in-process - did create', () => {
     assert.equal(existsSync(join(root, 'dids')), false, 'a refused curve must leave no state');
   });
 
-  it('creates no assertion key with --no-assertion-key and still produces a valid log', async () => {
+  it('creates no authentication key with --no-authentication-key and still produces a valid log', async () => {
     const root = freshRoot();
-    const created = await createDid(root, 'vasp.example.com', '--no-assertion-key');
+    const created = await createDid(root, 'vasp.example.com', '--no-authentication-key');
     const doc = await showDocument(root);
     assert.deepEqual(doc.verificationMethod, []);
     assert.equal(
-      readdirSync(join(didDirOf(root, created.scid), 'keys')).includes('assertion-key.json'),
+      readdirSync(join(didDirOf(root, created.scid), 'keys')).includes('authentication-key.json'),
       false,
     );
 
@@ -560,10 +560,10 @@ describe('CLI in-process - did add-key', () => {
 
     const doc = await showDocument(root);
     assert.equal(doc.keyAgreement?.includes(`${created.did}#agreement`), true);
-    assert.equal(doc.assertionMethod?.includes(`${created.did}#agreement`), false);
+    assert.equal((doc.assertionMethod ?? []).includes(`${created.did}#agreement`), false);
   });
 
-  it('places a key under every relationship its --purpose lists', async () => {
+  it('uses one key for credentials, status lists and presentations when both purposes are declared', async () => {
     const root = freshRoot();
     const created = await createDid(root);
     const added = await otl(
@@ -576,10 +576,29 @@ describe('CLI in-process - did add-key', () => {
       'authentication,assertionMethod',
     );
     assert.equal(added.code, 0, added.stderr);
+    const keyId = `${created.did}#multi`;
+    const document = await showDocument(root);
+    assert.ok(document.authentication?.includes(keyId));
+    assert.deepEqual(document.assertionMethod, [keyId]);
 
-    const doc = await showDocument(root);
-    assert.equal(doc.authentication?.includes(`${created.did}#multi`), true);
-    assert.equal(doc.assertionMethod?.includes(`${created.did}#multi`), true);
+    type Signed = { proof: { verificationMethod: string; proofPurpose: string } };
+    const issued = await issueHosting(root, '--json');
+    assert.equal(issued.code, 0, issued.stderr);
+    const { credential, statusList } = JSON.parse(issued.stdout) as {
+      credential: Signed;
+      statusList: Signed;
+    };
+    for (const { proof } of [credential, statusList]) {
+      assert.equal(proof.verificationMethod, keyId);
+      assert.equal(proof.proofPurpose, 'assertionMethod');
+    }
+
+    const published = await otl(root, 'whois', 'publish', '--vp-key', 'multi', '--allow-empty', '--json');
+    assert.equal(published.code, 0, published.stderr);
+    const { path } = JSON.parse(published.stdout) as { path: string };
+    const { proof } = JSON.parse(readFileSync(path, 'utf8')) as Signed;
+    assert.equal(proof.verificationMethod, keyId);
+    assert.equal(proof.proofPurpose, 'authentication');
   });
 
   it('refuses an X25519 key for assertionMethod', async () => {
@@ -937,20 +956,23 @@ describe('CLI in-process - credential signing key', () => {
     const created = await createDid(root);
     const issued = await issueLei(root);
     assert.equal(issued.code, 1);
-    assert.match(issued.stderr, /has no credential signing key/);
+    assert.match(issued.stderr, /has no key under assertionMethod that this store holds/);
     assert.match(issued.stderr, /Add one first: otl credential add-issuance-key/);
 
     const hosted = await issueHosting(root);
     assert.equal(hosted.code, 1);
-    assert.match(hosted.stderr, /has no credential signing key/);
+    assert.match(hosted.stderr, /has no key under assertionMethod that this store holds/);
 
     const revoked = await otl(root, 'credential', 'revoke', '--credential', 'urn:uuid:x');
     assert.equal(revoked.code, 1);
-    assert.match(revoked.stderr, /has no credential signing key/);
+    assert.match(revoked.stderr, /has no key under assertionMethod that this store holds/);
 
     const refreshed = await otl(root, 'credential', 'refresh-status');
     assert.equal(refreshed.code, 1);
-    assert.ok(refreshed.stderr.includes(`${created.did} has no credential signing key`), refreshed.stderr);
+    assert.ok(
+      refreshed.stderr.includes(`${created.did} has no key under assertionMethod that this store holds`),
+      refreshed.stderr,
+    );
   });
 });
 
