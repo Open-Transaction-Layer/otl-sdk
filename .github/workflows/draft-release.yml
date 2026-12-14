@@ -1,0 +1,101 @@
+name: Draft release
+
+# A maintainer pushes the version tag from their own machine, because a tag
+# pushed with a workflow's token would not start this workflow. The workflow
+# builds the software bills of materials from the tagged commit, attests them
+# and opens a draft release with them attached. The maintainer then adds the
+# release notes and publishes the draft, which starts the release workflow.
+# Releases are immutable, so the files have to be on the draft before it is
+# published.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+concurrency:
+  group: draft-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sbom:
+    name: sbom
+    if: github.repository == 'Open-Transaction-Layer/otl-sdk'
+    runs-on: ubuntu-latest
+    # The job reads the repository and can only write attestations. It has no
+    # permission to change the repository or its releases.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      # The tag is untrusted input, so it is checked before anything is built.
+      # The tagged commit must be on main and every package must carry exactly
+      # the version in the tag, the same as the release workflow requires.
+      - name: Check the tag
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'The tag must look like v1.2.3'
+          git merge-base --is-ancestor "$SHA" origin/main || fail 'The tagged commit is not on main'
+          expected="${TAG#v}"
+          for manifest in packages/*/package.json; do
+            actual="$(node -p "require('./$manifest').version")"
+            [ "$actual" = "$expected" ] || fail "$manifest is at $actual, not $expected"
+          done
+
+      - name: Generate the software bills of materials
+        run: |
+          set -euo pipefail
+          mkdir sbom
+          npm sbom --package-lock-only --sbom-format cyclonedx --omit=dev > sbom/production.cdx.json
+          npm sbom --package-lock-only --sbom-format cyclonedx > sbom/build.cdx.json
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: sbom/*.cdx.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: draft-release-sbom
+          path: sbom
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: draft
+    needs: sbom
+    runs-on: ubuntu-latest
+    # This job can write to releases and runs no repository code. It only
+    # creates a draft, so nothing is public and the release workflow does not
+    # start until a maintainer publishes the draft.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: draft-release-sbom
+          path: sbom
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes \
+            sbom/production.cdx.json sbom/build.cdx.json
