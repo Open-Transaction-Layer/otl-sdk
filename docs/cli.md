@@ -110,8 +110,9 @@ otl did add-key --label <fragment> [--curve <curve>] [--purpose <purposes>] [--t
 Adds a verification method with the given fragment to the DID document and
 appends a new log entry. `--curve` accepts `ed25519`, `p256` and `x25519`, where
 `x25519` is a key-agreement curve and cannot sign. `--purpose` lists the verification
-relationships and has a default that depends on the curve. It fails when the DID already
-has that fragment. Every state-changing command also rotates the management key.
+relationships, separated by commas, from `authentication`, `assertionMethod` and
+`keyAgreement`, and has a default that depends on the curve. It fails on any other
+`--purpose` value and when the DID already has that fragment. Every state-changing command also rotates the management key.
 
 ### `did add-service`
 
