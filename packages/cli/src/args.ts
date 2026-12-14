@@ -76,8 +76,13 @@ export function requireOption(args: ParsedArgs, name: string, hint?: string): st
   return value;
 }
 
+/**
+ * A bare `--name` is an error rather than absent, because absence can mean
+ * something else: `trust remove` without `--type` removes the whole issuer.
+ */
 export const optionalOption = (args: ParsedArgs, name: string): string | undefined => {
   const value = args.options[name];
+  if (value === true) throw new CliError(`Invalid --${name}: no value given`);
   return typeof value === 'string' ? value : undefined;
 };
 

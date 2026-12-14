@@ -53,7 +53,7 @@ describe('log evolution - chaining', () => {
       service: {
         id: '#whois',
         type: 'OtlWhois',
-        serviceEndpoint: `https://${DOMAIN}/.well-known/whois.vp`,
+        serviceEndpoint: `https://${DOMAIN}/whois.vp`,
       },
     });
 
@@ -366,7 +366,7 @@ describe('log evolution - addService', () => {
       service: {
         id: '#whois',
         type: 'OtlWhois',
-        serviceEndpoint: `https://${DOMAIN}/.well-known/whois.vp`,
+        serviceEndpoint: `https://${DOMAIN}/whois.vp`,
       },
     });
     const entry3 = await addService({
@@ -549,7 +549,7 @@ describe('log evolution - guards on the caller', () => {
   const service = {
     id: '#whois',
     type: 'OtlWhois',
-    serviceEndpoint: `https://${DOMAIN}/.well-known/whois.vp`,
+    serviceEndpoint: `https://${DOMAIN}/whois.vp`,
   };
 
   it('rejects an absolute service id under a DID that merely shares a prefix', () => {

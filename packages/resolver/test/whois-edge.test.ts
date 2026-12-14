@@ -78,7 +78,7 @@ describe('fetching a whois presentation (spec 4.4)', () => {
     );
   });
 
-  it('falls back to the well-known location when the log advertises no whois service', async () => {
+  it('fetches the implicit /whois.vp endpoint when the log advertises no whois service', async () => {
     const provider = new InMemoryKeyProvider();
     await provider.generateKey('k0', 'Ed25519');
     await provider.generateKey('k1', 'Ed25519');
@@ -97,6 +97,21 @@ describe('fetching a whois presentation (spec 4.4)', () => {
 
     const fetched = await fetchWhois(created.did, { fetch: serveMap(routes) });
     assert.equal(fetched.holder, created.did);
+  });
+
+  it('uses an explicit #whois service instead of the implicit endpoint', async () => {
+    const endpoint = `https://${DOMAIN}/credentials/participant.vp`;
+    const { created, routes } = await publishParticipant(endpoint);
+    const presentation = {
+      '@context': CONTEXT,
+      type: ['VerifiablePresentation'],
+      holder: created.did,
+      verifiableCredential: [],
+    };
+    const fetched = await fetchWhois(created.did, {
+      fetch: serveMap({ ...routes, [endpoint]: JSON.stringify(presentation) }),
+    });
+    assert.deepEqual(fetched, presentation);
   });
 
   it('refuses a presentation served for a different holder', async () => {

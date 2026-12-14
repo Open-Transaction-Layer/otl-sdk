@@ -3,15 +3,16 @@
  *
  * A participant is usually both an issuer and a subject. These commands cover
  * the *subject* side: keeping credentials others have issued to you, and
- * publishing them as a Verifiable Presentation at `/.well-known/whois.vp`.
+ * publishing them as a Verifiable Presentation at `/whois.vp`.
  */
 
-import { readFileSync } from 'node:fs';
 import { createProof } from '@open-transaction-layer/core';
 import { defaultRegistry } from '@open-transaction-layer/credentials';
+import { whoisUrl } from '@open-transaction-layer/resolver';
 import { flag, optionalOption, requireOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
+import { readFileOrFail } from '../read-file.ts';
 import type { Store } from '../store.ts';
 
 /**
@@ -31,9 +32,10 @@ export async function cmdCredentialAdd(args: ParsedArgs, store: Store, out: Outp
   const meta = store.resolveMeta(optionalOption(args, 'did'));
   const file = requireOption(args, 'file', 'Path to the credential JSON');
 
+  const text = readFileOrFail('--file', file).toString('utf8');
   let credential: { id?: string; type?: unknown; credentialSubject?: { id?: string } };
   try {
-    credential = JSON.parse(readFileSync(file, 'utf8')) as typeof credential;
+    credential = JSON.parse(text) as typeof credential;
   } catch (cause) {
     throw new CliError(`${file} is not valid JSON`, { cause });
   }
@@ -132,14 +134,6 @@ export async function cmdWhoisPublish(args: ParsedArgs, store: Store, out: Outpu
   } else {
     out.success(`Published a presentation with ${credentials.length} credential(s)`);
     out.print(`  ${path}`);
-    out.print(`  serve at https://${meta.domain}/.well-known/whois.vp`);
-    out.print('');
-    out.print(
-      `Advertise it: otl did add-service --service '${JSON.stringify({
-        id: '#whois',
-        type: 'OtlWhois',
-        serviceEndpoint: `https://${meta.domain}/.well-known/whois.vp`,
-      })}'`,
-    );
+    out.print(`  serve at ${whoisUrl(meta.did)}`);
   }
 }

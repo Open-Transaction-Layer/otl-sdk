@@ -63,7 +63,7 @@ node --input-type=module -e "
     keys: [keyFromKeyInfo('address-verification-key', a, ['assertionMethod'])] });
   const v2 = await addService({ did: c.did, previousEntry: c.entry, provider: p,
     signingKeyLabel: 'k1', nextKeyLabel: 'k2', versionTime: '2026-02-01T00:00:00Z',
-    service: { id: '#whois', type: 'OtlWhois', serviceEndpoint: 'https://vasp.example.com/.well-known/whois.vp' } });
+    service: { id: '#whois', type: 'LinkedVerifiablePresentation', serviceEndpoint: 'https://vasp.example.com/whois.vp' } });
   writeFileSync('/tmp/otl.jsonl', [c.entry, v2].map(e => JSON.stringify(e)).join('\n') + '\n');
   writeFileSync('/tmp/otl.did', c.did);
   console.log(c.did);

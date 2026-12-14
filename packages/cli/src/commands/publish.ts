@@ -2,11 +2,13 @@
  * Publication: writing the tree an operator uploads, and serving it locally.
  */
 
+import { whoisUrl } from '@open-transaction-layer/resolver';
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { optionalOption, type ParsedArgs } from '../args.ts';
 import { CliError } from '../errors.ts';
 import type { Output } from '../output.ts';
+import { readFileOrFail } from '../read-file.ts';
 import type { Store } from '../store.ts';
 
 /** Media types by extension; anything else in the export tree is JSON. */
@@ -27,17 +29,19 @@ export async function cmdExport(args: ParsedArgs, store: Store, out: Output): Pr
     throw new CliError(`Refusing to report an export tree containing key material: ${leaked.join(', ')}`);
   }
 
+  const files = listFiles(dir);
   if (out.json) {
-    out.data({ did: meta.did, exportDir: dir, files: listFiles(dir) });
+    out.data({ did: meta.did, exportDir: dir, files });
     return;
   }
   out.success(`Export tree for ${meta.did}`);
   out.print(`  ${dir}`);
-  for (const file of listFiles(dir)) out.print(`    ${file}`);
+  for (const file of files) out.print(`    ${file}`);
   out.print('');
   out.print(`Upload the contents so that:`);
   out.print(`  https://${meta.domain}/.well-known/did.jsonl  serves did.jsonl`);
   out.print(`  https://${meta.domain}/.well-known/did.json   serves did.json`);
+  if (files.includes('whois.vp')) out.print(`  ${whoisUrl(meta.did)}  serves whois.vp`);
 }
 
 function listFiles(dir: string, prefix = ''): string[] {
@@ -78,7 +82,11 @@ export async function cmdServe(args: ParsedArgs, store: Store, out: Output): Pro
     });
   }
 
-  const { readFileSync } = await import('node:fs');
+  // Read both files before anything else so an unreadable path is reported as
+  // an operator error rather than escaping as a raw filesystem exception.
+  const cert = readFileOrFail('--cert', certPath);
+  const key = readFileOrFail('--key', keyPath);
+
   const { createServer: createTlsServer } = await import('node:https');
 
   const handler = (request: { url?: string }, response: import('node:http').ServerResponse) => {
@@ -111,10 +119,7 @@ export async function cmdServe(args: ParsedArgs, store: Store, out: Output): Pro
     createReadStream(target).pipe(response);
   };
 
-  const server = createTlsServer(
-    { cert: readFileSync(certPath), key: readFileSync(keyPath) },
-    handler as never,
-  );
+  const server = createTlsServer({ cert, key }, handler as never);
 
   await new Promise<void>((resolvePromise) =>
     server.listen(port, () => {

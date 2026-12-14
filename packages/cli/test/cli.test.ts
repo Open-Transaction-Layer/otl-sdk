@@ -206,7 +206,7 @@ describe('CLI - updates rotate the management key', () => {
     const service = JSON.stringify({
       id: '#whois',
       type: 'OtlWhois',
-      serviceEndpoint: 'https://vasp.example.com/.well-known/whois.vp',
+      serviceEndpoint: 'https://vasp.example.com/whois.vp',
     });
     const result = await otl(home, 'did', 'add-service', '--service', service, '--json');
     assert.equal(result.code, 0, result.stderr);
@@ -352,6 +352,29 @@ describe('CLI - trust perimeter', () => {
     assert.match(listed.stdout, /lou\.example\.org/);
     assert.match(listed.stdout, /OtlLeiCredential/);
     assert.match(listed.stdout, /GLEIF LOU/);
+  });
+
+  it('records an allowed counterparty and lists it', async () => {
+    const home = freshHome();
+    await otl(home, 'trust', 'allow', '--did', 'did:webvh:QmScid:vasp.example.org');
+    const listed = await otl(home, 'trust', 'list');
+    assert.deepEqual(listed.stdout.trimEnd().split('\n'), [
+      'did:webvh:QmScid:vasp.example.org',
+      '  allowed whoever vouches for it',
+    ]);
+
+    const json = JSON.parse((await otl(home, 'trust', 'list', '--json')).stdout) as {
+      allowedCounterparties: string[];
+    };
+    assert.deepEqual(json.allowedCounterparties, ['did:webvh:QmScid:vasp.example.org']);
+  });
+
+  it('stops allowing a counterparty', async () => {
+    const home = freshHome();
+    await otl(home, 'trust', 'allow', '--did', 'did:webvh:QmScid:vasp.example.org');
+    await otl(home, 'trust', 'unallow', '--did', 'did:webvh:QmScid:vasp.example.org');
+    const listed = await otl(home, 'trust', 'list');
+    assert.match(listed.stdout, /empty/);
   });
 
   it('warns when an issuer is removed entirely', async () => {
@@ -543,15 +566,14 @@ describe('CLI - whois publish', () => {
     const published = await otl(home, 'whois', 'publish', '--allow-empty', '--json');
     assert.equal(published.code, 0, published.stderr);
 
-    const wellKnown = join(created.exportDir, '.well-known');
     const presentation = JSON.parse(
-      readFileSync(join(wellKnown, 'whois.vp'), 'utf8'),
+      readFileSync(join(created.exportDir, 'whois.vp'), 'utf8'),
     ) as VerifiablePresentation;
 
     // Serve the export tree in place of the network, so the verifier
     // validates the real log the CLI wrote.
     const fetch = (async (input: string | URL) => {
-      const path = join(wellKnown, new URL(String(input)).pathname.replace(/^\/\.well-known\//, ''));
+      const path = join(created.exportDir, new URL(String(input)).pathname);
       return existsSync(path) ? new Response(readFileSync(path)) : new Response(null, { status: 404 });
     }) as typeof globalThis.fetch;
 
@@ -640,5 +662,52 @@ describe('CLI - status list refresh', () => {
 
     assert.ok(Date.parse(after.validUntil) > Date.parse(before.validUntil));
     assert.equal(after.credentialSubject.encodedList, before.credentialSubject.encodedList);
+  });
+});
+
+describe('CLI - status list lifetime', () => {
+  const lifetimeOf = (list: { validFrom: string; validUntil: string }) =>
+    Date.parse(list.validUntil) - Date.parse(list.validFrom);
+
+  async function homeWithList(): Promise<string> {
+    const home = freshHome();
+    await otl(home, 'did', 'create', '--domain', 'hosting.example.org', '--json');
+    await otl(home, 'credential', 'add-issuance-key', '--json');
+    await otl(
+      home,
+      'credential',
+      'issue-hosting',
+      '--subject',
+      'did:webvh:QmTestScidForHostedParticipant0001:vasp.example.com',
+      '--common-name',
+      'Example VASP',
+      '--json',
+    );
+    return home;
+  }
+
+  it('keeps a lifetime of 1 hour unless told otherwise', async () => {
+    const home = await homeWithList();
+    const list = json<{ validFrom: string; validUntil: string }>(
+      await otl(home, 'credential', 'refresh-status', '--json'),
+    );
+    assert.equal(lifetimeOf(list), 60 * 60 * 1000);
+  });
+
+  it('signs a list for the lifetime it is given', async () => {
+    const home = await homeWithList();
+    const list = json<{ validFrom: string; validUntil: string }>(
+      await otl(home, 'credential', 'refresh-status', '--list-lifetime', '6h', '--json'),
+    );
+    assert.equal(lifetimeOf(list), 6 * 60 * 60 * 1000);
+  });
+
+  it('refuses a lifetime outside 5 minutes to 24 hours', async () => {
+    const home = await homeWithList();
+    for (const value of ['4m', '25h', '1441m', '0h', '1.5h', '2d', 'abc']) {
+      const result = await otl(home, 'credential', 'refresh-status', '--list-lifetime', value);
+      assert.equal(result.code, 1, `${value} should be refused`);
+      assert.match(result.stderr, /--list-lifetime/);
+    }
   });
 });

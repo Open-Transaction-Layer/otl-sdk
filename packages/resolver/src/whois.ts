@@ -60,7 +60,7 @@ export async function fetchWhois(
   }
 
   // Prefer the advertised endpoint, but only after the log that advertises it
-  // has been validated; fall back to the well-known location.
+  // has been validated; fall back to the method's implicit endpoint.
   const advertised = validated.document ? serviceEndpointOf(validated.document, '#whois') : undefined;
   const url = advertised ?? whoisUrl(did);
 
