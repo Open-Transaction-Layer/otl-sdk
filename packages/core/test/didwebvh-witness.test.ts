@@ -322,6 +322,14 @@ describe('validateDidLog with witnesses', () => {
     );
   });
 
+  it('reports a log line that is not an object instead of throwing', async () => {
+    // `null` is valid JSON, so a log can carry it as an entry.
+    const withNull = [...entries, null as unknown as DidLogEntry];
+    const result = await validateDidLog(withNull, { requirePreRotation: false, witnessProofs: proofs });
+    assert.equal(result.valid, false);
+    assert.ok(result.issues.some((i) => i.entry === 3 && /not an object/.test(i.message)));
+  });
+
   it('refuses a witness file that would need more verifications than the budget', async () => {
     const real = proofs[0]!.proof[0] as DataIntegrityProof;
     const broken = {

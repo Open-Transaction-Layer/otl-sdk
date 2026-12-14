@@ -329,8 +329,14 @@ export async function checkWitnesses(
   sets: readonly WitnessProofSet[],
   options: CheckWitnessOptions = {},
 ): Promise<WitnessOutcome> {
+  // Log lines are parsed JSON, so an entry may be `null` or not an object at
+  // all. The validator reports that, and it must not stop this check from
+  // running, so such an entry simply has no versionId to match.
   const positionOf = new Map<string, number>();
-  entries.forEach((entry, index) => positionOf.set(entry.versionId, index + 1));
+  (entries as readonly unknown[]).forEach((entry, index) => {
+    const versionId = isRecord(entry) ? entry['versionId'] : undefined;
+    if (typeof versionId === 'string') positionOf.set(versionId, index + 1);
+  });
 
   // Only witnesses that govern some entry can ever count, so nothing else is
   // verified.
