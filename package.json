@@ -26,13 +26,13 @@
     "version": "changeset version && npm install --package-lock-only"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "1.0.1",
-    "@changesets/cli": "3.0.3",
+    "@changesets/changelog-github": "2.0.1",
+    "@changesets/cli": "3.1.0",
     "@eslint/js": "10.0.1",
     "@types/node": "26.6.11",
-    "eslint": "10.15.0",
-    "globals": "17.14.0",
-    "prettier": "3.10.1",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
     "typedoc": "0.28.20",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0"

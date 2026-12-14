@@ -279,8 +279,13 @@ Lists the credentials held. With `--json` it prints them as an array.
 otl whois publish [--vp-key <label>] [--allow-empty]
 ```
 
-Signs the held credentials into a presentation and writes it to the export tree as
-`whois.vp`. The key that signs the presentation is provisional and can be chosen with
+Signs the held credentials into a presentation and writes `whois.vp` at the root of
+the export tree. Serve it as `application/vp` at `https://<domain>/whois.vp`.
+The did:webvh URL `<did>/whois` uses this endpoint by default, so no `#whois`
+entry is needed. If your DID already advertises an older `#whois` endpoint,
+update or remove that entry before retiring the old file.
+
+The key that signs the presentation is provisional and can be chosen with
 `--vp-key`. It refuses to publish an empty presentation unless `--allow-empty` is given.
 With `--json` it prints `{ "holder", "credentials", "path", "vpKey" }`.
 
@@ -387,8 +392,9 @@ Decrypts a JWE with a local key and prints the text. With `--json` it prints
 otl export
 ```
 
-Reports the export tree, which is exactly what is uploaded to
-`https://<domain>/.well-known/`. It refuses to report a tree that contains key material.
+Reports the export tree. Upload its contents to the host root: serve the DID files and
+status lists under `https://<domain>/.well-known/`, and the presentation at
+`https://<domain>/whois.vp`. It refuses to report a tree that contains key material.
 With `--json` it prints `{ "did", "exportDir", "files" }`.
 
 ### `serve`
