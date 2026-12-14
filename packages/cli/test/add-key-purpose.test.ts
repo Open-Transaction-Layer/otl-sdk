@@ -65,16 +65,15 @@ describe('did add-key --purpose', () => {
 
   for (const [purpose, message] of rejected) {
     it(`rejects --purpose "${purpose}" before a key or log entry is created`, async () => {
+      const keysDir = join(didDir(), 'keys');
+      const keysBefore = readdirSync(keysDir).sort();
       const result = await otl(root, 'did', 'add-key', '--label', 'k1', '--purpose', purpose);
 
       assert.equal(result.code, 1);
       assert.ok(result.stderr.includes(message), result.stderr);
       assert.ok(result.stderr.includes('authentication, assertionMethod, keyAgreement'), result.stderr);
       assert.equal(versionCount(), 1);
-      assert.deepEqual(readdirSync(join(didDir(), 'keys')).sort(), [
-        'assertion-key.json',
-        'did-management-0.json',
-      ]);
+      assert.deepEqual(readdirSync(keysDir).sort(), keysBefore);
       assert.equal(await relationshipsOf('k1'), undefined);
     });
   }
