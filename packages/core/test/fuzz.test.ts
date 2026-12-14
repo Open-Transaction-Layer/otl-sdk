@@ -11,6 +11,8 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { InMemoryKeyProvider } from '@open-transaction-layer/keys-dev';
@@ -306,6 +308,62 @@ describe('fuzz - DID log parsing and validation', () => {
       const hostile = mutate(random, entries) as DidLogEntry[];
       await onlyDomainErrorsAsync(`seed 0x5eed07 iteration ${i}`, async () => {
         const result = await validateDidLog(hostile);
+        assert.equal(typeof result.valid, 'boolean');
+      });
+    }
+  });
+});
+
+describe('fuzz - witnessed DID logs and did-witness.json', () => {
+  // A 2-of-2 witnessed log and its proofs, signed by the did:webvh reference
+  // implementation (the suite's witness-update vector).
+  const vector = join(import.meta.dirname, 'vectors', 'didwebvh-test-suite', 'witness-update', 'ts');
+  const entries = parseDidLog(readFileSync(join(vector, 'did.jsonl'), 'utf8'));
+  const proofs = JSON.parse(readFileSync(join(vector, 'did-witness.json'), 'utf8')) as unknown;
+
+  /** Replace one member somewhere in `root` with a hostile value. */
+  function damage(random: Random, root: unknown): unknown {
+    const copy = structuredClone(root);
+    let node: unknown = copy;
+    for (let depth = 0; depth < 6; depth++) {
+      const keys = typeof node === 'object' && node !== null ? Object.keys(node) : [];
+      if (keys.length === 0) break;
+      const key = random.pick(keys);
+      if (random.next() < 0.35) {
+        (node as Record<string, unknown>)[key] = randomHostileValue(random);
+        return copy;
+      }
+      node = (node as Record<string, unknown>)[key];
+    }
+    return random.next() < 0.5 ? copy : randomHostileValue(random);
+  }
+
+  it('never crashes, and never accepts, a damaged witness file', async () => {
+    const random = makeRandom(0x5eed08);
+    for (let i = 0; i < SLOW_ITERATIONS; i++) {
+      const hostile = damage(random, proofs);
+      await onlyDomainErrorsAsync(`seed 0x5eed08 iteration ${i}`, async () => {
+        const result = await validateDidLog(entries, { requirePreRotation: false, witnessProofs: hostile });
+        assert.equal(typeof result.valid, 'boolean');
+        // Damage may leave the file intact; anything accepted must still
+        // carry two valid approvals for every entry.
+        if (result.valid) assert.ok(result.witness?.every((check) => check.approvedBy.length >= 2));
+      });
+    }
+  });
+
+  it('never crashes, and never reads as "no witnesses", a damaged witness parameter', async () => {
+    const random = makeRandom(0x5eed09);
+    for (let i = 0; i < SLOW_ITERATIONS; i++) {
+      const hostile = structuredClone(entries) as unknown as Record<string, Record<string, unknown>>[];
+      const entry = random.pick(hostile);
+      const params = entry['parameters'] as Record<string, unknown>;
+      params['witness'] = damage(random, params['witness'] ?? {});
+      await onlyDomainErrorsAsync(`seed 0x5eed09 iteration ${i}`, async () => {
+        const result = await validateDidLog(hostile as unknown as DidLogEntry[], {
+          requirePreRotation: false,
+          witnessProofs: proofs,
+        });
         assert.equal(typeof result.valid, 'boolean');
       });
     }

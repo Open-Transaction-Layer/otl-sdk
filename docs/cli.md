@@ -169,6 +169,11 @@ Fetches the DID log and validates it to genesis. With `--json` it prints
 `{ "did", "valid", "versionCount", "deactivated", "issues" }`. It prints a note when the
 DID has been deactivated and exits with 2 when the log is not valid.
 
+When the log declares witnesses, the command also fetches `did-witness.json` and prints,
+for each entry, how many of the required witnesses approved it and which are missing. The
+`--json` output then adds `witness` and, when some proofs did not count,
+`rejectedWitnessProofs`.
+
 ### `credential fetch`
 
 ```text

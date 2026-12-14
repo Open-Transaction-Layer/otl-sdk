@@ -12,6 +12,7 @@
  */
 
 import {
+  declaresWitnesses,
   parseDidLog,
   validateDidLog,
   type DidDocument,
@@ -19,9 +20,9 @@ import {
   type ValidationResult,
 } from '@open-transaction-layer/core';
 import { fromPublicKeyJwk, fromPublicKeyMultibase, type PublicKey } from '@open-transaction-layer/keys';
-import { fetchJson, fetchText, type FetchOptions } from './http.ts';
+import { FetchError, fetchJson, fetchText, type FetchOptions } from './http.ts';
 import type { DidHeadMemory } from './memory.ts';
-import { didDocumentUrl, didLogUrl, parseDid } from './url.ts';
+import { didDocumentUrl, didLogUrl, didWitnessUrl, parseDid } from './url.ts';
 
 export class ResolutionError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -84,8 +85,13 @@ export async function validateDid(did: string, options: DidValidationOptions = {
 
   const known = memory ? await memory.lastAccepted(scid) : undefined;
 
+  // Fetched only for a witnessed log, so resolving an ordinary DID makes no
+  // extra request.
+  const witnessProofs = declaresWitnesses(entries) ? await fetchWitnessProofs(did, options) : undefined;
+
   const result = await validateDidLog(entries, {
     expectedDid: did,
+    ...(witnessProofs !== undefined ? { witnessProofs } : {}),
     ...(options.requirePreRotation !== undefined ? { requirePreRotation: options.requirePreRotation } : {}),
     ...(known !== undefined ? { known } : {}),
   });
@@ -96,6 +102,29 @@ export async function validateDid(did: string, options: DidValidationOptions = {
   if (memory && result.valid && result.head) await memory.record(result.head);
 
   return { ...result, entries };
+}
+
+/**
+ * Fetch `did-witness.json` through the same hardened transport as the log.
+ *
+ * A 404 yields no proofs, so every governed entry then fails its threshold:
+ * the file is mandatory for a witnessed DID, and its absence must never read
+ * as "nothing to check". Any other failure rejects the resolution.
+ */
+async function fetchWitnessProofs(did: string, options: FetchOptions): Promise<unknown> {
+  const url = didWitnessUrl(did);
+  let text: string;
+  try {
+    text = await fetchText(url, options);
+  } catch (error) {
+    if (error instanceof FetchError && error.status === 404) return [];
+    throw error;
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (cause) {
+    throw new ResolutionError(`Could not parse the witness proofs at ${url}`, { cause });
+  }
 }
 
 /** A DID document verification relationship (spec 3.3). */
