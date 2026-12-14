@@ -15,17 +15,21 @@ release is always a decision that a maintainer makes.
    run the required checks.
 3. A maintainer reviews that pull request, reads the changelog text as a
    reader of the public repository would, and merges it.
-4. A maintainer then drafts a GitHub release whose tag is `v` followed by the
-   new version, such as `v0.2.0`, created on the merge commit on `main`, adds the
-   release notes and the software bill of materials described below, and
-   publishes it.
-5. Publishing the release starts the release workflow. It checks the release,
+4. A maintainer then pushes a signed tag, `v` followed by the new version, such
+   as `v0.3.0`, on the merge commit on `main`, from their own machine, because a
+   tag pushed by a workflow would not start another workflow.
+5. The draft release workflow checks the tag, builds the software bills of
+   materials described below, attests them and opens a draft release with them
+   attached. The maintainer reads the generated notes, edits them and publishes
+   the draft. Releases are immutable, so the files must be on the draft before
+   it is published.
+6. Publishing the release starts the release workflow. It checks the release,
    runs the full check and then waits for a reviewer to approve the `release`
    deployment before it contacts npm.
-6. After approval the workflow stages every package version that is not yet on
+7. After approval the workflow stages every package version that is not yet on
    npm, with a provenance attestation. Staging uploads the versions without making
    them public, and nothing is pushed back to the repository.
-7. A maintainer verifies the staged versions with `scripts/verify-staged.mjs`,
+8. A maintainer verifies the staged versions with `scripts/verify-staged.mjs`,
    as described below, and then approves them on npm, either on the staged
    packages page of npm or with `npm stage approve`, and npm asks for two-factor
    authentication. Only then do the versions become public. A staged version that
@@ -83,9 +87,11 @@ Each release carries two software bills of materials in the CycloneDX format.
 from `package-lock.json` by the `npm sbom` command that npm provides, so they
 need no extra dependency.
 
-Files cannot be added to a release once it is published, so the maintainer
-generates the two files before publishing the draft release and attaches them to
-it. Run this from the repository root with the merge commit checked out.
+The draft release workflow generates the two files from the tagged commit with
+the commands below, attaches them to the draft release and records a GitHub
+attestation for each, so a reader can check that a file was produced by this
+repository's workflow. Releases are immutable and a file cannot be added after
+the draft is published, so a draft that lacks them must not be published.
 
 ```bash
 mkdir sbom
@@ -93,12 +99,11 @@ npm sbom --package-lock-only --sbom-format cyclonedx --omit=dev > sbom/productio
 npm sbom --package-lock-only --sbom-format cyclonedx > sbom/build.cdx.json
 ```
 
-The release workflow generates the same two files from the tagged commit and
-keeps them as the workflow artifact named `sbom` for 90 days, which is the
-retention that the workflow sets. Comparing the component lists of that artifact
-with the attached files confirms that they describe the same lockfile. The
-`serialNumber` and `timestamp` fields differ on every run, so a byte comparison
-is not expected to match.
+The release workflow generates the same two files again from the tagged commit
+and keeps them as the workflow artifact named `sbom` for 90 days. Comparing the
+component lists of that artifact with the attached files confirms that they
+describe the same lockfile. The `serialNumber` and `timestamp` fields differ on
+every run, so a byte comparison is not expected to match.
 
 ## What the release workflow checks
 

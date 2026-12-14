@@ -195,10 +195,20 @@ The ones that affect use:
 ## Software bill of materials
 
 The packages depend only on each other and have no third-party runtime
-dependencies. To produce a CycloneDX software bill of materials for them as
-installed in your own project, run this from the project root after installing,
-and note that npm refuses to describe a project whose `package.json` has no
-`version`.
+dependencies. Each GitHub release after v0.3.0 has two CycloneDX software bills
+of materials attached, `production.cdx.json` and `build.cdx.json`, and each
+carries a GitHub attestation. To check that a downloaded file was produced by
+this repository's workflow, or that a release is unmodified, run these with the
+GitHub CLI.
+
+```bash
+gh attestation verify production.cdx.json --repo Open-Transaction-Layer/otl-sdk
+gh release verify v0.3.0 --repo Open-Transaction-Layer/otl-sdk
+```
+
+To produce a software bill of materials for the packages as installed in your
+own project, run this from the project root after installing, and note that npm
+refuses to describe a project whose `package.json` has no `version`.
 
 ```bash
 npm sbom --sbom-format cyclonedx --omit=dev
