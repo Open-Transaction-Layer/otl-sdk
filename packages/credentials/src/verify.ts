@@ -35,6 +35,9 @@ export interface CredentialVerificationResult {
   readonly skipped?: boolean;
 }
 
+/** The type spec 5.2 gives a status list, which no credential may also carry. */
+const STATUS_LIST_TYPE = 'BitstringStatusListCredential';
+
 /**
  * Resolve the credential signing key a proof names (spec 3.2.1).
  *
@@ -44,8 +47,6 @@ export interface CredentialVerificationResult {
  * is referenced under the issuer's `assertionMethod`; presence in
  * `verificationMethod` is not authority to issue.
  */
-const STATUS_LIST_TYPE = 'BitstringStatusListCredential';
-
 export type ResolveAssertionKey = (issuerDid: string, verificationMethod: string) => Promise<PublicKey>;
 
 /** Fetch and parse a status list credential. Injected for the same reason. */
