@@ -370,9 +370,7 @@ describe('creating a DID (spec 2.2, 3.2.2)', () => {
       managementKeyLabel: 'k0',
       preRotationKeyLabel: 'k1',
       versionTime,
-      service: [
-        { id: '#whois', type: 'OtlWhois', serviceEndpoint: 'https://vasp.example.com/.well-known/whois.vp' },
-      ],
+      service: [{ id: '#whois', type: 'OtlWhois', serviceEndpoint: 'https://vasp.example.com/whois.vp' }],
     });
     assert.deepEqual(
       created.entry.state.service?.map((s) => s.id),

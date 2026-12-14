@@ -114,10 +114,10 @@ export const didDocumentUrl = (did: string | ParsedDid): string => {
   return `${parsed.origin}${basePath(parsed)}/did.json`;
 };
 
-/** `GET https://{domain}/.well-known/whois.vp` — the presentation (spec 4.4). */
+/** Default HTTPS endpoint for `<did>/whois`, without the `/.well-known` prefix (spec 4.4). */
 export const whoisUrl = (did: string | ParsedDid): string => {
   const parsed = typeof did === 'string' ? parseDid(did) : did;
-  return `${parsed.origin}${basePath(parsed)}/whois.vp`;
+  return [parsed.origin, ...parsed.pathSegments, 'whois.vp'].join('/');
 };
 
 /** `GET https://{domain}/.well-known/status-lists/{listId}` (spec 5.2). */

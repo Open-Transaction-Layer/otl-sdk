@@ -127,7 +127,7 @@ async function buildLog() {
     signingKeyLabel: 'k1',
     nextKeyLabel: 'k2',
     versionTime: T2,
-    service: { id: '#whois', type: 'OtlWhois', serviceEndpoint: `https://${DOMAIN}/.well-known/whois.vp` },
+    service: { id: '#whois', type: 'OtlWhois', serviceEndpoint: `https://${DOMAIN}/whois.vp` },
   });
 
   const v3 = await addKey({

@@ -35,7 +35,7 @@ async function validLog() {
     signingKeyLabel: 'k1',
     nextKeyLabel: 'k2',
     versionTime: T2,
-    service: { id: '#whois', type: 'OtlWhois', serviceEndpoint: `https://${DOMAIN}/.well-known/whois.vp` },
+    service: { id: '#whois', type: 'OtlWhois', serviceEndpoint: `https://${DOMAIN}/whois.vp` },
   });
   const entry3 = await addService({
     did: created.did,

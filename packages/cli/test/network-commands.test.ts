@@ -135,8 +135,8 @@ async function jsonOf(root: string, ...argv: string[]): Promise<unknown> {
 }
 
 /**
- * A stand-in for `fetch` that serves `https://<domain>/.well-known/...` from the
- * export trees of the parties in a test. Anything not served is a 404, and every
+ * A stand-in for `fetch` that serves `https://<domain>/...` from the export
+ * trees of the parties in a test. Anything not served is a 404, and every
  * URL requested is recorded so a test can assert what was never contacted.
  */
 class FakeWeb {
@@ -145,9 +145,9 @@ class FakeWeb {
   readonly #bodies = new Map<string, string>();
   readonly #silent = new Set<string>();
 
-  /** Serve `<wellKnown>/<file>` for `https://<domain>/.well-known/<file>`. */
-  host(domain: string, wellKnown: string): void {
-    this.#hosts.set(domain, wellKnown);
+  /** Serve `<root>/<file>` for `https://<domain>/<file>`. */
+  host(domain: string, root: string): void {
+    this.#hosts.set(domain, root);
   }
 
   /** Serve `body` at one exact URL, for tampered or malformed content. */
@@ -177,12 +177,11 @@ class FakeWeb {
     const replaced = this.#bodies.get(url.href);
     if (replaced !== undefined) return Promise.resolve(new Response(replaced));
 
-    const wellKnown = this.#hosts.get(url.hostname);
-    const prefix = '/.well-known/';
-    if (wellKnown === undefined || !url.pathname.startsWith(prefix)) {
+    const root = this.#hosts.get(url.hostname);
+    if (root === undefined) {
       return Promise.resolve(new Response('Not found', { status: 404 }));
     }
-    const file = join(wellKnown, url.pathname.slice(prefix.length));
+    const file = join(root, url.pathname);
     // Read directly and treat any failure as absent, rather than checking first
     // and reading after, so the file cannot change between the two steps. Reading
     // a directory fails too, which is the 404 a missing file gets.
@@ -201,7 +200,7 @@ async function createParty(domain: string): Promise<Party> {
     did: string;
     exportDir: string;
   };
-  web.host(domain, join(created.exportDir, '.well-known'));
+  web.host(domain, created.exportDir);
   return { root, domain, did: created.did, exportDir: created.exportDir };
 }
 
@@ -209,11 +208,13 @@ const wellKnownUrl = (party: Party, file: string): string => `https://${party.do
 
 const wellKnownDir = (party: Party): string => join(party.exportDir, '.well-known');
 
+const whoisUrl = (party: Party): string => `https://${party.domain}/whois.vp`;
+
 const whoisService = (party: Party): string =>
   JSON.stringify({
     id: '#whois',
     type: 'OtlWhois',
-    serviceEndpoint: wellKnownUrl(party, 'whois.vp'),
+    serviceEndpoint: whoisUrl(party),
   });
 
 /** The party's own log with the genesis timestamp changed, so its proof no longer matches. */
@@ -230,7 +231,7 @@ function tamperedLog(party: Party): string {
 
 /** The presentation a party has published, as a mutable object for tampering. */
 const presentationOf = (party: Party): Record<string, unknown> =>
-  JSON.parse(readFileSync(join(wellKnownDir(party), 'whois.vp'), 'utf8')) as Record<string, unknown>;
+  JSON.parse(readFileSync(join(party.exportDir, 'whois.vp'), 'utf8')) as Record<string, unknown>;
 
 /**
  * The LOU issues an LEI credential to the VASP, which stores it and publishes
@@ -295,7 +296,7 @@ function makeCertificate(): { certPath: string; keyPath: string; ca: Buffer } {
   const dir = scratch();
   const certPath = join(dir, 'otl-dev.crt');
   const keyPath = join(dir, 'otl-dev.key');
-  const ca = execFileSync(
+  execFileSync(
     'openssl',
     [
       'req',
@@ -312,12 +313,11 @@ function makeCertificate(): { certPath: string; keyPath: string; ca: Buffer } {
       '-keyout',
       keyPath,
       '-out',
-      '-',
+      certPath,
     ],
-    { stdio: ['ignore', 'pipe', 'ignore'] },
+    { stdio: 'ignore' },
   );
-  writeFileSync(certPath, ca);
-  return { certPath, keyPath, ca };
+  return { certPath, keyPath, ca: readFileSync(certPath) };
 }
 
 /**
@@ -769,7 +769,7 @@ describe('CLI - credential fetch', () => {
     // from the holder's presentation proof (spec 5.3, binding check 2).
     const presentation = presentationOf(vasp);
     presentation['type'] = ['VerifiablePresentation', 'Tampered'];
-    web.replace(wellKnownUrl(vasp, 'whois.vp'), JSON.stringify(presentation));
+    web.replace(whoisUrl(vasp), JSON.stringify(presentation));
 
     const result = await net(peer, 'credential', 'fetch', vasp.did);
     assert.equal(result.code, 2);
@@ -785,7 +785,7 @@ describe('CLI - credential fetch', () => {
     await issueAndPublish(lou, vasp);
     const presentation = presentationOf(vasp);
     delete presentation['proof'];
-    web.replace(wellKnownUrl(vasp, 'whois.vp'), JSON.stringify(presentation));
+    web.replace(whoisUrl(vasp), JSON.stringify(presentation));
 
     const result = await net(scratch(), 'credential', 'fetch', vasp.did);
     assert.equal(result.code, 2);
@@ -798,7 +798,7 @@ describe('CLI - credential fetch', () => {
     await issueAndPublish(lou, vasp);
     const presentation = presentationOf(vasp);
     presentation['holder'] = lou.did;
-    web.replace(wellKnownUrl(vasp, 'whois.vp'), JSON.stringify(presentation));
+    web.replace(whoisUrl(vasp), JSON.stringify(presentation));
 
     const result = await net(scratch(), 'credential', 'fetch', vasp.did);
     assert.equal(result.code, 1);
@@ -1315,7 +1315,7 @@ describe('CLI - whois publish', () => {
     assert.equal(result.code, 1);
     assert.match(result.stderr, /No credentials held, so the presentation would be empty/);
     assert.match(result.stderr, /--allow-empty/);
-    assert.equal(existsSync(join(wellKnownDir(vasp), 'whois.vp')), false, 'nothing is written on refusal');
+    assert.equal(existsSync(join(vasp.exportDir, 'whois.vp')), false, 'nothing is written on refusal');
   });
 
   it('publishes an empty presentation with --allow-empty, proved by the authentication key', async () => {
@@ -1323,8 +1323,8 @@ describe('CLI - whois publish', () => {
     const result = await otl(vasp.root, 'whois', 'publish', '--allow-empty');
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /Published a presentation with 0 credential\(s\)/);
-    assert.match(result.stdout, /serve at https:\/\/vasp\.example\.com\/\.well-known\/whois\.vp/);
-    assert.match(result.stdout, /otl did add-service/);
+    assert.match(result.stdout, /serve at https:\/\/vasp\.example\.com\/whois\.vp/);
+    assert.doesNotMatch(result.stdout, /otl did add-service/);
     assert.match(result.stderr, /PROVISIONAL/);
     assert.match(result.stderr, /Signed with #assertion-key/);
 
@@ -1370,7 +1370,7 @@ describe('CLI - whois publish', () => {
     assert.deepEqual(parseJson(result), {
       holder: vasp.did,
       credentials: 0,
-      path: join(wellKnownDir(vasp), 'whois.vp'),
+      path: join(vasp.exportDir, 'whois.vp'),
       vpKey: 'holder-auth',
     });
     assert.match(result.stderr, /Signed with #holder-auth/);
@@ -1582,12 +1582,13 @@ describe('CLI - export', () => {
     const result = await otl(vasp.root, 'export');
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /Export tree for did:webvh:/);
-    assert.match(result.stdout, /^ {4}\.well-known\/whois\.vp$/m);
+    assert.match(result.stdout, /^ {4}whois\.vp$/m);
     assert.match(
       result.stdout,
       /https:\/\/vasp\.example\.com\/\.well-known\/did\.jsonl {2}serves did\.jsonl/,
     );
     assert.match(result.stdout, /https:\/\/vasp\.example\.com\/\.well-known\/did\.json {3}serves did\.json/);
+    assert.match(result.stdout, /https:\/\/vasp\.example\.com\/whois\.vp {2}serves whois\.vp/);
   });
 
   it('describes the export tree as JSON', async () => {
@@ -1599,11 +1600,7 @@ describe('CLI - export', () => {
     const parsed = parseJson(result) as { did: string; exportDir: string; files: string[] };
     assert.equal(parsed.did, vasp.did);
     assert.equal(parsed.exportDir, vasp.exportDir);
-    assert.deepEqual([...parsed.files].sort(), [
-      '.well-known/did.json',
-      '.well-known/did.jsonl',
-      '.well-known/whois.vp',
-    ]);
+    assert.deepEqual([...parsed.files].sort(), ['.well-known/did.json', '.well-known/did.jsonl', 'whois.vp']);
   });
 
   it('refuses to report an export tree that contains key material', async () => {
@@ -1651,10 +1648,10 @@ describe('CLI - serve', () => {
     await otl(vasp.root, 'whois', 'publish', '--allow-empty');
     const served = await startServe(vasp.root);
 
-    const reply = await get(served, '/.well-known/whois.vp');
+    const reply = await get(served, '/whois.vp');
     assert.equal(reply.status, 200);
     assert.equal(reply.headers['content-type'], 'application/vp');
-    assert.equal(reply.body, readFileSync(join(wellKnownDir(vasp), 'whois.vp'), 'utf8'));
+    assert.equal(reply.body, readFileSync(join(vasp.exportDir, 'whois.vp'), 'utf8'));
   });
 
   it('serves every other file as application/json', TLS_OPTIONS, async () => {
